@@ -27,6 +27,9 @@ function limitArgs(maxDimension: number = IMAGE_RESOURCE_LIMITS.maxDimension): s
     "height",
     String(maxDimension),
     "-limit",
+    "list-length",
+    String(IMAGE_RESOURCE_LIMITS.maxFrames + 1),
+    "-limit",
     "time",
     String(IMAGE_RESOURCE_LIMITS.timeLimitSeconds),
   ];
@@ -39,7 +42,7 @@ export async function inspectImage(
   assertSafeLocalImagePath(imagePath);
   const magickPath = options.magickPath ?? process.env.MAGICK_PATH ?? "magick";
 
-  // [0] inspects the first frame/page safely while %n reports total frame/page count.
+  // Read a bounded sequence so %n reports the total frame/page count.
   const result = await runBinary(
     magickPath,
     [
@@ -47,7 +50,7 @@ export async function inspectImage(
       ...limitArgs(),
       "-format",
       "%m|%w|%h|%A|%n|%[colorspace]|%z|%[orientation]|%[profile:icc]\\n",
-      `${imagePath}[0]`,
+      imagePath,
     ],
     { timeoutMs: options.timeoutMs ?? 20_000 },
   );
