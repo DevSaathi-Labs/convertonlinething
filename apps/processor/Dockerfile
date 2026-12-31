@@ -5,7 +5,6 @@ RUN apk add --no-cache \
   imagemagick \
   imagemagick-heic \
   imagemagick-jpeg \
-  imagemagick-png \
   imagemagick-webp \
   imagemagick-tiff \
   wget \
