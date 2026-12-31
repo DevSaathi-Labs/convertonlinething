@@ -1,0 +1,189 @@
+"use client";
+
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { Search, X } from "lucide-react";
+import {
+  CATEGORY_META,
+  searchTools,
+  type ToolCategory,
+} from "@convertonlinething/tool-catalog";
+import { ToolCard } from "@/components/shared/ToolCard";
+
+function ToolsCatalogueContent() {
+  const params = useSearchParams();
+  const initialCategory = params.get("category") as ToolCategory | null;
+
+  const [query, setQuery] = useState("");
+  const [searchOpen, setSearchOpen] = useState(false);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+
+  const [selectedCategory, setSelectedCategory] = useState<ToolCategory | "all">(
+    initialCategory && initialCategory in CATEGORY_META ? initialCategory : "all",
+  );
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const isTyping =
+        target?.tagName === "INPUT" ||
+        target?.tagName === "TEXTAREA" ||
+        target?.tagName === "SELECT";
+      if (e.key === "/" && !isTyping) {
+        e.preventDefault();
+        setSearchOpen(true);
+        requestAnimationFrame(() => inputRef.current?.focus());
+      } else if (e.key === "Escape" && searchOpen) {
+        setQuery("");
+        setSearchOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [searchOpen]);
+
+  const allCount = useMemo(() => searchTools("").length, []);
+  const filtered = useMemo(
+    () => searchTools(query, selectedCategory === "all" ? undefined : selectedCategory),
+    [query, selectedCategory],
+  );
+
+  const categoryKeys = Object.keys(CATEGORY_META) as ToolCategory[];
+
+  return (
+    <div className="mx-auto max-w-6xl px-4 sm:px-6 py-10 sm:py-14">
+      <div className="mx-auto max-w-2xl text-center">
+        <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-[var(--text-primary)]">
+          All tools
+        </h1>
+        <p className="mt-2.5 text-sm sm:text-base text-[var(--text-secondary)]">
+          Audio, video and standalone image workflows in one clean workspace.
+        </p>
+      </div>
+
+      <div className="mt-8 flex flex-wrap items-center justify-center gap-2.5">
+        <div
+          role="tablist"
+          aria-label="Filter tools by category"
+          className="inline-flex flex-wrap items-center gap-1 rounded-full border border-[var(--border-color)]/80 bg-[var(--bg-surface)]/85 p-1 backdrop-blur-sm"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={selectedCategory === "all"}
+            onClick={() => setSelectedCategory("all")}
+            className={`rounded-full px-4 py-1.5 text-xs font-medium transition-all ${
+              selectedCategory === "all"
+                ? "bg-[var(--brand-terracotta)]/18 text-[var(--brand-terracotta)] border border-[var(--brand-terracotta)]/45"
+                : "border border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            }`}
+          >
+            All ({allCount})
+          </button>
+          {categoryKeys.map((key) => {
+            const active = selectedCategory === key;
+            return (
+              <button
+                key={key}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setSelectedCategory(key)}
+                className={`rounded-full px-4 py-1.5 text-xs font-medium transition-all ${
+                  active
+                    ? "bg-[var(--brand-terracotta)]/18 text-[var(--brand-terracotta)] border border-[var(--brand-terracotta)]/45"
+                    : "border border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                }`}
+              >
+                {CATEGORY_META[key].label}
+              </button>
+            );
+          })}
+        </div>
+
+        {!searchOpen ? (
+          <button
+            type="button"
+            aria-label="Search tools"
+            title="Search tools (/)"
+            onClick={() => {
+              setSearchOpen(true);
+              requestAnimationFrame(() => inputRef.current?.focus());
+            }}
+            className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-[var(--border-color)]/80 bg-[var(--bg-surface)]/85 text-[var(--text-secondary)] backdrop-blur-sm transition-colors hover:border-[var(--brand-terracotta)]/60 hover:text-[var(--text-primary)]"
+          >
+            <Search className="h-4 w-4" aria-hidden="true" />
+          </button>
+        ) : (
+          <div className="relative flex items-center">
+            <Search
+              className="pointer-events-none absolute left-3.5 h-3.5 w-3.5 text-[var(--text-secondary)]"
+              aria-hidden="true"
+            />
+            <input
+              ref={inputRef}
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onBlur={() => {
+                if (!query.trim()) setSearchOpen(false);
+              }}
+              placeholder="Filter tools..."
+              aria-label="Filter tools"
+              className="h-10 w-52 sm:w-64 rounded-full border border-[var(--brand-terracotta)]/50 bg-[var(--bg-surface)] pl-9 pr-9 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] focus:outline-none focus:border-[var(--brand-terracotta)]"
+            />
+            <button
+              type="button"
+              aria-label="Clear search"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                setQuery("");
+                setSearchOpen(false);
+              }}
+              className="absolute right-3 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            >
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          </div>
+        )}
+      </div>
+
+      <p className="mt-5 text-center text-xs text-[var(--text-secondary)]">
+        {filtered.length} tool{filtered.length === 1 ? "" : "s"}
+      </p>
+
+      <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {filtered.map((tool) => (
+          <ToolCard key={tool.id} tool={tool} />
+        ))}
+      </div>
+
+      {filtered.length === 0 && (
+        <div
+          role="status"
+          className="mt-6 rounded-2xl border border-[var(--border-color)] bg-[var(--bg-surface)]/80 p-8 text-center text-sm text-[var(--text-secondary)]"
+        >
+          No matching media tools found for &ldquo;{query}&rdquo;.
+          <span className="block mt-1 text-xs">
+            convertonlinething focuses on Audio, Video and standalone Image tools. PDF and document
+            workflows are handled separately by ParisarLekhan.
+          </span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function ToolsPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="mx-auto max-w-6xl px-4 sm:px-6 py-12 text-center text-sm text-[var(--text-secondary)]">
+          Loading tool catalogue...
+        </div>
+      }
+    >
+      <ToolsCatalogueContent />
+    </Suspense>
+  );
+}
