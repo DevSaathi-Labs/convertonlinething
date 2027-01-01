@@ -473,3 +473,233 @@ export function scaleGifDelayCs(delayCs: number, speed: number): number {
   const scaled = Math.round(safeInput / Math.max(0.25, Math.min(3, speed)));
   return Math.max(GIF_MIN_DELAY_CS, Math.min(GIF_MAX_DELAY_CS, scaled));
 }
+
+export const AUDIO_SPEED_PRESETS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2] as const;
+
+export const changeAudioSpeedOptionsSchema = z.object({
+  /** Playback speed factor (0.25x = slower, 1x = unchanged, 4x = faster). */
+  speed: z.number().min(0.25).max(4).default(1),
+  /** Preserve pitch using FFmpeg atempo chain (default true). */
+  preservePitch: z.boolean().default(true),
+  outputFormat: z.enum(["mp3", "wav", "m4a", "flac", "ogg"]).default("mp3"),
+  outputFilename: z.string().max(120).optional(),
+});
+
+export type ChangeAudioSpeedOptions = z.infer<typeof changeAudioSpeedOptionsSchema>;
+
+export const AUDIO_COMPRESS_PRESETS = ["smaller", "balanced", "high", "custom"] as const;
+export type AudioCompressPreset = (typeof AUDIO_COMPRESS_PRESETS)[number];
+
+export const AUDIO_COMPRESS_FORMATS = ["mp3", "m4a", "opus", "ogg"] as const;
+export type AudioCompressFormat = (typeof AUDIO_COMPRESS_FORMATS)[number];
+
+export const compressAudioOptionsSchema = z.object({
+  preset: z.enum(AUDIO_COMPRESS_PRESETS).default("balanced"),
+  outputFormat: z.enum(AUDIO_COMPRESS_FORMATS).default("mp3"),
+  customBitrateKbps: z.number().int().min(32).max(320).default(128),
+  sampleRate: z.enum(["source", "44100", "48000", "22050"]).default("source"),
+  channels: z.enum(["source", "mono", "stereo"]).default("source"),
+  preserveMetadata: z.boolean().default(true),
+  outputFilename: z.string().max(120).optional(),
+});
+
+export type CompressAudioOptions = z.infer<typeof compressAudioOptionsSchema>;
+
+export function resolveCompressBitrateKbps(
+  preset: AudioCompressPreset,
+  format: AudioCompressFormat,
+  customKbps: number,
+): number {
+  if (preset === "custom") return Math.min(320, Math.max(32, Math.round(customKbps)));
+  if (format === "opus") {
+    return preset === "smaller" ? 64 : preset === "high" ? 128 : 96;
+  }
+  return preset === "smaller" ? 96 : preset === "high" ? 192 : 128;
+}
+
+export const cutAudioOptionsSchema = z
+  .object({
+    startSeconds: z.number().min(0).default(0),
+    endSeconds: z.number().positive(),
+    mode: z.enum(["precise", "fast"]).default("precise"),
+    outputFormat: z.enum(["mp3", "wav", "m4a", "flac", "ogg"]).default("mp3"),
+    outputFilename: z.string().max(120).optional(),
+  })
+  .refine((d) => d.endSeconds > d.startSeconds, {
+    message: "End time must be greater than start time.",
+    path: ["endSeconds"],
+  });
+
+export type CutAudioOptions = z.infer<typeof cutAudioOptionsSchema>;
+
+export const VOLUME_MODES = ["gain", "peak", "loudness"] as const;
+export type VolumeMode = (typeof VOLUME_MODES)[number];
+
+export const VOLUME_GAIN_PRESETS = [
+  { label: "Subtle (+3 dB)", gainDb: 3 },
+  { label: "Moderate (+6 dB)", gainDb: 6 },
+  { label: "Strong (+10 dB)", gainDb: 10 },
+] as const;
+
+export const increaseVolumeOptionsSchema = z.object({
+  mode: z.enum(VOLUME_MODES).default("gain"),
+  /** Custom gain in dB when mode === "gain" (-12 to +24 dB). */
+  gainDb: z.number().min(-12).max(24).default(6),
+  /** Target integrated loudness in LUFS when mode === "loudness" (-24 to -9 LUFS). */
+  targetLufs: z.number().min(-24).max(-9).default(-14),
+  /** Apply safety limiter (-1 dBFS ceiling) to prevent digital clipping. */
+  preventClipping: z.boolean().default(true),
+  outputFormat: z.enum(["mp3", "wav", "m4a", "flac", "ogg"]).default("mp3"),
+  outputFilename: z.string().max(120).optional(),
+});
+
+export type IncreaseVolumeOptions = z.infer<typeof increaseVolumeOptionsSchema>;
+
+export const MERGE_AUDIO_MIN_COUNT = 2;
+export const MERGE_AUDIO_MAX_COUNT = 20;
+
+export const mergeAudioOptionsSchema = z.object({
+  /** Optional silence inserted between tracks in seconds (0 = gapless). */
+  gapSeconds: z.number().min(0).max(10).default(0),
+  normalize: z.boolean().default(false),
+  outputFormat: z.enum(["mp3", "wav", "m4a", "flac", "ogg"]).default("mp3"),
+  outputFilename: z.string().max(120).optional(),
+});
+
+export type MergeAudioOptions = z.infer<typeof mergeAudioOptionsSchema>;
+
+export const MIX_AUDIO_MIN_COUNT = 2;
+export const MIX_AUDIO_MAX_COUNT = 10;
+
+export const mixTrackOptionsSchema = z.object({
+  volumePercent: z.number().min(0).max(200).default(100),
+  muted: z.boolean().default(false),
+  solo: z.boolean().default(false),
+  /** Stereo pan (-1.0 = full left, 0 = center, +1.0 = full right). */
+  pan: z.number().min(-1).max(1).default(0),
+  /** Start delay in seconds (0–300s). */
+  delaySeconds: z.number().min(0).max(300).default(0),
+});
+
+export type MixTrackOptions = z.infer<typeof mixTrackOptionsSchema>;
+
+export const mixAudioOptionsSchema = z.object({
+  tracks: z.array(mixTrackOptionsSchema).min(MIX_AUDIO_MIN_COUNT).max(MIX_AUDIO_MAX_COUNT),
+  durationMode: z.enum(["longest", "shortest"]).default("longest"),
+  normalize: z.boolean().default(false),
+  preventClipping: z.boolean().default(true),
+  outputFormat: z.enum(["mp3", "wav", "m4a", "flac", "ogg"]).default("mp3"),
+  outputFilename: z.string().max(120).optional(),
+});
+
+export type MixAudioOptions = z.infer<typeof mixAudioOptionsSchema>;
+
+export const AUDIO_VISUALIZER_STYLES = ["waveform", "bars", "spectrum"] as const;
+export type AudioVisualizerStyle = (typeof AUDIO_VISUALIZER_STYLES)[number];
+
+export const audioToVideoOptionsSchema = z.object({
+  style: z.enum(AUDIO_VISUALIZER_STYLES).default("waveform"),
+  aspectRatio: z.enum(IMAGE_TO_VIDEO_ASPECT_RATIOS).default("16:9"),
+  resolution: z.enum(IMAGE_TO_VIDEO_RESOLUTIONS).default("720p"),
+  backgroundColor: hexColorSchema.default("#000000"),
+  accentColor: hexColorSchema.default("#FA500F"),
+  fps: z.number().int().refine((v) => v === 24 || v === 30 || v === 60, {
+    message: "Frame rate must be 24, 30, or 60 fps.",
+  }).default(30),
+  outputFilename: z.string().max(120).optional(),
+});
+
+export type AudioToVideoOptions = z.infer<typeof audioToVideoOptionsSchema>;
+
+export const NOISE_REDUCTION_PRESETS = ["light", "balanced", "strong", "custom"] as const;
+export type NoiseReductionPreset = (typeof NOISE_REDUCTION_PRESETS)[number];
+
+export const removeNoiseOptionsSchema = z.object({
+  preset: z.enum(NOISE_REDUCTION_PRESETS).default("balanced"),
+  /** Noise reduction amount in dB when preset === "custom" (1–40). */
+  reductionDb: z.number().min(1).max(40).default(16),
+  /** Noise floor threshold in dB when preset === "custom" (-80 to -10). */
+  noiseFloorDb: z.number().min(-80).max(-10).default(-25),
+  outputFormat: z.enum(["mp3", "wav", "m4a", "flac", "ogg"]).default("wav"),
+  outputFilename: z.string().max(120).optional(),
+});
+
+export type RemoveNoiseOptions = z.infer<typeof removeNoiseOptionsSchema>;
+
+export function resolveNoiseReductionParams(options: RemoveNoiseOptions): {
+  nr: number;
+  nf: number;
+} {
+  if (options.preset === "light") return { nr: 8, nf: -30 };
+  if (options.preset === "strong") return { nr: 26, nf: -20 };
+  if (options.preset === "balanced") return { nr: 16, nf: -25 };
+  return {
+    nr: Math.min(40, Math.max(1, Math.round(options.reductionDb))),
+    nf: Math.min(-10, Math.max(-80, Math.round(options.noiseFloorDb))),
+  };
+}
+
+export const repairM4aOptionsSchema = z.object({
+  /** Allow fallback re-encoding if lossless container remux fails. */
+  allowReencode: z.boolean().default(true),
+  outputFilename: z.string().max(120).optional(),
+});
+
+export type RepairM4aOptions = z.infer<typeof repairM4aOptionsSchema>;
+
+export const ADD_TRANSITION_MODES = [
+  "fade-in",
+  "fade-out",
+  "fade-both",
+  "crossfade",
+] as const;
+export type AddTransitionMode = (typeof ADD_TRANSITION_MODES)[number];
+
+export const ADD_TRANSITION_CURVES = [
+  "tri",
+  "qsin",
+  "esin",
+  "hsin",
+  "log",
+  "exp",
+] as const;
+export type AddTransitionCurve = (typeof ADD_TRANSITION_CURVES)[number];
+
+export const ADD_TRANSITION_MAX_COUNT = 10;
+
+export const addTransitionOptionsSchema = z.object({
+  mode: z.enum(ADD_TRANSITION_MODES).default("fade-both"),
+  /** Fade-in or crossfade duration in seconds (0.1–30s). */
+  fadeInSeconds: z.number().min(0.1).max(30).default(2),
+  /** Fade-out duration in seconds (0.1–30s). */
+  fadeOutSeconds: z.number().min(0.1).max(30).default(2),
+  /** Crossfade overlap duration in seconds for multi-clip transitions (0.1–15s). */
+  crossfadeSeconds: z.number().min(0.1).max(15).default(2),
+  curve: z.enum(ADD_TRANSITION_CURVES).default("tri"),
+  outputFormat: z.enum(["mp3", "wav", "m4a", "flac", "ogg"]).default("mp3"),
+  outputFilename: z.string().max(120).optional(),
+});
+
+export type AddTransitionOptions = z.infer<typeof addTransitionOptionsSchema>;
+
+export const removeAudioFromVideoOptionsSchema = z.object({
+  outputFormat: z.enum(["mp4", "mkv", "mov", "webm"]).default("mp4"),
+  outputFilename: z.string().max(120).optional(),
+});
+
+export type RemoveAudioFromVideoOptions = z.infer<typeof removeAudioFromVideoOptionsSchema>;
+
+export const REMOVE_SILENCE_MODES = ["trim-edges", "remove-all"] as const;
+export type RemoveSilenceMode = (typeof REMOVE_SILENCE_MODES)[number];
+
+export const removeSilenceOptionsSchema = z.object({
+  mode: z.enum(REMOVE_SILENCE_MODES).default("remove-all"),
+  /** Silence threshold in dB (-60 to -10, default -35 dB). */
+  thresholdDb: z.number().min(-60).max(-10).default(-35),
+  /** Minimum continuous silence duration to remove in seconds (0.1–10s). */
+  minSilenceSeconds: z.number().min(0.1).max(10).default(0.5),
+  outputFormat: z.enum(["mp3", "wav", "m4a", "flac", "ogg"]).default("mp3"),
+  outputFilename: z.string().max(120).optional(),
+});
+
+export type RemoveSilenceOptions = z.infer<typeof removeSilenceOptionsSchema>;

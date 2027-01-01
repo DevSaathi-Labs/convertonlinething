@@ -1,24 +1,42 @@
 import type { FastifyInstance } from "fastify";
 import {
+  ADD_TRANSITION_MAX_COUNT,
   addImageToMp3OptionsSchema,
+  addTransitionOptionsSchema,
+  audioToVideoOptionsSchema,
   blurImageOptionsSchema,
   brightenImageOptionsSchema,
+  changeAudioSpeedOptionsSchema,
   changeBackgroundOptionsSchema,
   changeGifSpeedOptionsSchema,
+  compressAudioOptionsSchema,
   compressImageOptionsSchema,
   convertAudioOptionsSchema,
   convertImageOptionsSchema,
   convertVideoOptionsSchema,
   cropImageOptionsSchema,
+  cutAudioOptionsSchema,
   extractFromVideoOptionsSchema,
   gifToVideoOptionsSchema,
   imageToVideoOptionsSchema,
+  increaseVolumeOptionsSchema,
+  MERGE_AUDIO_MAX_COUNT,
+  MERGE_AUDIO_MIN_COUNT,
+  mergeAudioOptionsSchema,
   MERGE_IMAGES_MAX_COUNT,
   MERGE_IMAGES_MIN_COUNT,
   mergeImagesOptionsSchema,
+  MIX_AUDIO_MAX_COUNT,
+  MIX_AUDIO_MIN_COUNT,
+  mixAudioOptionsSchema,
   removeBackgroundOptionsSchema,
+  removeNoiseOptionsSchema,
+  removeSilenceOptionsSchema,
+  removeAudioFromVideoOptionsSchema,
+  repairM4aOptionsSchema,
   resizeImageOptionsSchema,
   rotateImageOptionsSchema,
+  videoEditOptionsSchema,
   videoToAudioOptionsSchema,
   watermarkImageOptionsSchema,
 } from "@convertonlinething/shared";
@@ -131,7 +149,7 @@ export function registerJobRoutes(
               part,
               workDir,
               "video",
-              config.maxJobSizeBytes,
+              config.maxVideoJobSizeBytes,
             );
           } else {
             part.file.resume();
@@ -269,7 +287,7 @@ export function registerJobRoutes(
               part,
               workDir,
               "video",
-              config.maxJobSizeBytes,
+              config.maxVideoJobSizeBytes,
             );
           } else {
             part.file.resume();
@@ -314,6 +332,880 @@ export function registerJobRoutes(
       await storage.removeJobDir(jobId);
       const message =
         err instanceof Error ? err.message : "Could not create video conversion job.";
+      return reply.code(400).send({ error: message });
+    }
+  });
+
+  app.post("/v1/jobs/video-edit", async (request, reply) => {
+    const jobId = jobManager.generateId();
+    const workDir = await storage.ensureJobDir(jobId);
+
+    const videoUploads: StreamedUpload[] = [];
+    let audioUpload: StreamedUpload | undefined;
+    let imageUpload: StreamedUpload | undefined;
+    let rawOptions = "";
+    let totalBytes = 0;
+
+    try {
+      const parts = request.parts();
+      for await (const part of parts) {
+        if (part.type === "file") {
+          const remaining = config.maxVideoJobSizeBytes - totalBytes;
+          if (part.fieldname === "video" || part.fieldname === "videos") {
+            if (videoUploads.length >= 10) {
+              part.file.resume();
+              throw new Error("Maximum 10 video clips allowed per job.");
+            }
+            const saved = await saveMultipartStream(part, workDir, "video", remaining);
+            videoUploads.push(saved);
+            totalBytes += saved.sizeBytes;
+          } else if (part.fieldname === "audio") {
+            audioUpload = await saveMultipartStream(part, workDir, "any-audio", remaining);
+            totalBytes += audioUpload.sizeBytes;
+          } else if (part.fieldname === "image") {
+            imageUpload = await saveMultipartStream(part, workDir, "image", remaining);
+            totalBytes += imageUpload.sizeBytes;
+          } else {
+            part.file.resume();
+          }
+        } else if (part.fieldname === "options" && typeof part.value === "string") {
+          rawOptions = part.value;
+        }
+      }
+
+      if (videoUploads.length === 0) {
+        throw new Error("At least one supported video file is required.");
+      }
+
+      let parsedJson: unknown;
+      try {
+        parsedJson = rawOptions ? JSON.parse(rawOptions) : {};
+      } catch {
+        throw new Error("Video edit options payload is not valid JSON.");
+      }
+
+      const validatedOptions = videoEditOptionsSchema.safeParse(parsedJson);
+      if (!validatedOptions.success) {
+        const firstIssue = validatedOptions.error.issues[0];
+        throw new Error(
+          firstIssue
+            ? `Invalid option (${firstIssue.path.join(".")}): ${firstIssue.message}`
+            : "Invalid video edit options.",
+        );
+      }
+
+      const job = jobManager.enqueue({
+        id: jobId,
+        toolId: "video-edit",
+        options: validatedOptions.data,
+        videoPath: videoUploads[0].filePath,
+        videoPaths: videoUploads.map((v) => v.filePath),
+        audioPath: audioUpload?.filePath,
+        imagePath: imageUpload?.filePath,
+        originalAudioName: videoUploads[0].originalName,
+        workDir,
+      });
+
+      return reply.code(202).send(jobManager.getPublic(job.id, true));
+    } catch (err) {
+      await storage.removeJobDir(jobId);
+      const message =
+        err instanceof Error ? err.message : "Could not create video edit job.";
+      return reply.code(400).send({ error: message });
+    }
+  });
+
+  app.post("/v1/jobs/remove-silence", async (request, reply) => {
+    const jobId = jobManager.generateId();
+    const workDir = await storage.ensureJobDir(jobId);
+
+    let audioUpload: StreamedUpload | undefined;
+    let rawOptions = "";
+
+    try {
+      const parts = request.parts();
+      for await (const part of parts) {
+        if (part.type === "file") {
+          if (part.fieldname === "audio") {
+            audioUpload = await saveMultipartStream(
+              part,
+              workDir,
+              "any-audio",
+              config.maxJobSizeBytes,
+            );
+          } else {
+            part.file.resume();
+          }
+        } else if (part.fieldname === "options" && typeof part.value === "string") {
+          rawOptions = part.value;
+        }
+      }
+
+      if (!audioUpload) {
+        throw new Error("A supported audio file is required.");
+      }
+
+      let parsedJson: unknown;
+      try {
+        parsedJson = rawOptions ? JSON.parse(rawOptions) : {};
+      } catch {
+        throw new Error("Options payload is not valid JSON.");
+      }
+
+      const validatedOptions = removeSilenceOptionsSchema.safeParse(parsedJson);
+      if (!validatedOptions.success) {
+        const firstIssue = validatedOptions.error.issues[0];
+        throw new Error(
+          firstIssue
+            ? `Invalid option (${firstIssue.path.join(".")}): ${firstIssue.message}`
+            : "Invalid remove silence options.",
+        );
+      }
+
+      const job = jobManager.enqueue({
+        id: jobId,
+        toolId: "remove-silence",
+        options: validatedOptions.data,
+        audioPath: audioUpload.filePath,
+        originalAudioName: audioUpload.originalName,
+        workDir,
+      });
+
+      return reply.code(202).send(jobManager.getPublic(job.id, true));
+    } catch (err) {
+      await storage.removeJobDir(jobId);
+      const message =
+        err instanceof Error ? err.message : "Could not create remove silence job.";
+      return reply.code(400).send({ error: message });
+    }
+  });
+
+  app.post("/v1/jobs/remove-audio-from-video", async (request, reply) => {
+    const jobId = jobManager.generateId();
+    const workDir = await storage.ensureJobDir(jobId);
+
+    let videoUpload: StreamedUpload | undefined;
+    let rawOptions = "";
+
+    try {
+      const parts = request.parts();
+      for await (const part of parts) {
+        if (part.type === "file") {
+          if (part.fieldname === "video") {
+            videoUpload = await saveMultipartStream(
+              part,
+              workDir,
+              "video",
+              config.maxVideoJobSizeBytes,
+            );
+          } else {
+            part.file.resume();
+          }
+        } else if (part.fieldname === "options" && typeof part.value === "string") {
+          rawOptions = part.value;
+        }
+      }
+
+      if (!videoUpload) {
+        throw new Error("A supported video file is required.");
+      }
+
+      let parsedJson: unknown;
+      try {
+        parsedJson = rawOptions ? JSON.parse(rawOptions) : {};
+      } catch {
+        throw new Error("Options payload is not valid JSON.");
+      }
+
+      const validatedOptions = removeAudioFromVideoOptionsSchema.safeParse(parsedJson);
+      if (!validatedOptions.success) {
+        const firstIssue = validatedOptions.error.issues[0];
+        throw new Error(
+          firstIssue
+            ? `Invalid option (${firstIssue.path.join(".")}): ${firstIssue.message}`
+            : "Invalid remove audio options.",
+        );
+      }
+
+      const job = jobManager.enqueue({
+        id: jobId,
+        toolId: "remove-audio-from-video",
+        options: validatedOptions.data,
+        videoPath: videoUpload.filePath,
+        originalAudioName: videoUpload.originalName,
+        workDir,
+      });
+
+      return reply.code(202).send(jobManager.getPublic(job.id, true));
+    } catch (err) {
+      await storage.removeJobDir(jobId);
+      const message =
+        err instanceof Error ? err.message : "Could not create remove audio job.";
+      return reply.code(400).send({ error: message });
+    }
+  });
+
+  app.post("/v1/jobs/add-transition", async (request, reply) => {
+    const jobId = jobManager.generateId();
+    const workDir = await storage.ensureJobDir(jobId);
+
+    const uploads: StreamedUpload[] = [];
+    let rawOptions = "";
+    let totalBytes = 0;
+
+    try {
+      const parts = request.parts();
+      for await (const part of parts) {
+        if (part.type === "file") {
+          if (part.fieldname === "audios") {
+            if (uploads.length >= ADD_TRANSITION_MAX_COUNT) {
+              part.file.resume();
+              throw new Error(
+                `Maximum ${ADD_TRANSITION_MAX_COUNT} audio files allowed per transition job.`,
+              );
+            }
+            const remaining = config.maxJobSizeBytes - totalBytes;
+            const saved = await saveMultipartStream(part, workDir, "any-audio", remaining);
+            uploads.push(saved);
+            totalBytes += saved.sizeBytes;
+          } else {
+            part.file.resume();
+          }
+        } else if (part.fieldname === "options" && typeof part.value === "string") {
+          rawOptions = part.value;
+        }
+      }
+
+      if (uploads.length === 0) {
+        throw new Error("Upload at least one audio file.");
+      }
+
+      let parsedJson: unknown;
+      try {
+        parsedJson = rawOptions ? JSON.parse(rawOptions) : {};
+      } catch {
+        throw new Error("Transition options payload is not valid JSON.");
+      }
+
+      const validatedOptions = addTransitionOptionsSchema.safeParse(parsedJson);
+      if (!validatedOptions.success) {
+        const firstIssue = validatedOptions.error.issues[0];
+        throw new Error(
+          firstIssue
+            ? `Invalid option (${firstIssue.path.join(".")}): ${firstIssue.message}`
+            : "Invalid transition options.",
+        );
+      }
+
+      if (validatedOptions.data.mode === "crossfade" && uploads.length < 2) {
+        throw new Error("Crossfade requires at least 2 audio clips.");
+      }
+
+      const job = jobManager.enqueue({
+        id: jobId,
+        toolId: "add-transition",
+        options: validatedOptions.data,
+        audioPaths: uploads.map((u) => u.filePath),
+        originalAudioName: uploads[0].originalName,
+        workDir,
+      });
+
+      return reply.code(202).send(jobManager.getPublic(job.id, true));
+    } catch (err) {
+      await storage.removeJobDir(jobId);
+      const message =
+        err instanceof Error ? err.message : "Could not create add transition job.";
+      return reply.code(400).send({ error: message });
+    }
+  });
+
+  app.post("/v1/jobs/repair-m4a", async (request, reply) => {
+    const jobId = jobManager.generateId();
+    const workDir = await storage.ensureJobDir(jobId);
+
+    let audioUpload: StreamedUpload | undefined;
+    let rawOptions = "";
+
+    try {
+      const parts = request.parts();
+      for await (const part of parts) {
+        if (part.type === "file") {
+          if (part.fieldname === "audio") {
+            audioUpload = await saveMultipartStream(
+              part,
+              workDir,
+              "any-audio",
+              config.maxJobSizeBytes,
+            );
+          } else {
+            part.file.resume();
+          }
+        } else if (part.fieldname === "options" && typeof part.value === "string") {
+          rawOptions = part.value;
+        }
+      }
+
+      if (!audioUpload) {
+        throw new Error("An M4A audio file is required.");
+      }
+
+      let parsedJson: unknown;
+      try {
+        parsedJson = rawOptions ? JSON.parse(rawOptions) : {};
+      } catch {
+        throw new Error("Repair M4A options payload is not valid JSON.");
+      }
+
+      const validatedOptions = repairM4aOptionsSchema.safeParse(parsedJson);
+      if (!validatedOptions.success) {
+        const firstIssue = validatedOptions.error.issues[0];
+        throw new Error(
+          firstIssue
+            ? `Invalid option (${firstIssue.path.join(".")}): ${firstIssue.message}`
+            : "Invalid repair M4A options.",
+        );
+      }
+
+      const job = jobManager.enqueue({
+        id: jobId,
+        toolId: "repair-m4a",
+        options: validatedOptions.data,
+        audioPath: audioUpload.filePath,
+        originalAudioName: audioUpload.originalName,
+        workDir,
+      });
+
+      return reply.code(202).send(jobManager.getPublic(job.id, true));
+    } catch (err) {
+      await storage.removeJobDir(jobId);
+      const message =
+        err instanceof Error ? err.message : "Could not create repair M4A job.";
+      return reply.code(400).send({ error: message });
+    }
+  });
+
+  app.post("/v1/jobs/remove-noise", async (request, reply) => {
+    const jobId = jobManager.generateId();
+    const workDir = await storage.ensureJobDir(jobId);
+
+    let audioUpload: StreamedUpload | undefined;
+    let rawOptions = "";
+
+    try {
+      const parts = request.parts();
+      for await (const part of parts) {
+        if (part.type === "file") {
+          if (part.fieldname === "audio") {
+            audioUpload = await saveMultipartStream(
+              part,
+              workDir,
+              "any-audio",
+              config.maxJobSizeBytes,
+            );
+          } else {
+            part.file.resume();
+          }
+        } else if (part.fieldname === "options" && typeof part.value === "string") {
+          rawOptions = part.value;
+        }
+      }
+
+      if (!audioUpload) {
+        throw new Error("A supported audio file is required.");
+      }
+
+      let parsedJson: unknown;
+      try {
+        parsedJson = rawOptions ? JSON.parse(rawOptions) : {};
+      } catch {
+        throw new Error("Noise reduction options payload is not valid JSON.");
+      }
+
+      const validatedOptions = removeNoiseOptionsSchema.safeParse(parsedJson);
+      if (!validatedOptions.success) {
+        const firstIssue = validatedOptions.error.issues[0];
+        throw new Error(
+          firstIssue
+            ? `Invalid option (${firstIssue.path.join(".")}): ${firstIssue.message}`
+            : "Invalid noise reduction options.",
+        );
+      }
+
+      const job = jobManager.enqueue({
+        id: jobId,
+        toolId: "remove-noise",
+        options: validatedOptions.data,
+        audioPath: audioUpload.filePath,
+        originalAudioName: audioUpload.originalName,
+        workDir,
+      });
+
+      return reply.code(202).send(jobManager.getPublic(job.id, true));
+    } catch (err) {
+      await storage.removeJobDir(jobId);
+      const message =
+        err instanceof Error ? err.message : "Could not create remove noise job.";
+      return reply.code(400).send({ error: message });
+    }
+  });
+
+  app.post("/v1/jobs/audio-to-video", async (request, reply) => {
+    const jobId = jobManager.generateId();
+    const workDir = await storage.ensureJobDir(jobId);
+
+    let audioUpload: StreamedUpload | undefined;
+    let rawOptions = "";
+
+    try {
+      const parts = request.parts();
+      for await (const part of parts) {
+        if (part.type === "file") {
+          if (part.fieldname === "audio") {
+            audioUpload = await saveMultipartStream(
+              part,
+              workDir,
+              "any-audio",
+              config.maxJobSizeBytes,
+            );
+          } else {
+            part.file.resume();
+          }
+        } else if (part.fieldname === "options" && typeof part.value === "string") {
+          rawOptions = part.value;
+        }
+      }
+
+      if (!audioUpload) {
+        throw new Error("A supported audio file is required.");
+      }
+
+      let parsedJson: unknown;
+      try {
+        parsedJson = rawOptions ? JSON.parse(rawOptions) : {};
+      } catch {
+        throw new Error("Audio to video options payload is not valid JSON.");
+      }
+
+      const validatedOptions = audioToVideoOptionsSchema.safeParse(parsedJson);
+      if (!validatedOptions.success) {
+        const firstIssue = validatedOptions.error.issues[0];
+        throw new Error(
+          firstIssue
+            ? `Invalid option (${firstIssue.path.join(".")}): ${firstIssue.message}`
+            : "Invalid audio to video options.",
+        );
+      }
+
+      const job = jobManager.enqueue({
+        id: jobId,
+        toolId: "audio-to-video",
+        options: validatedOptions.data,
+        audioPath: audioUpload.filePath,
+        originalAudioName: audioUpload.originalName,
+        workDir,
+      });
+
+      return reply.code(202).send(jobManager.getPublic(job.id, true));
+    } catch (err) {
+      await storage.removeJobDir(jobId);
+      const message =
+        err instanceof Error ? err.message : "Could not create audio to video job.";
+      return reply.code(400).send({ error: message });
+    }
+  });
+
+  app.post("/v1/jobs/mix-audio", async (request, reply) => {
+    const jobId = jobManager.generateId();
+    const workDir = await storage.ensureJobDir(jobId);
+
+    const uploads: StreamedUpload[] = [];
+    let rawOptions = "";
+    let totalBytes = 0;
+
+    try {
+      const parts = request.parts();
+      for await (const part of parts) {
+        if (part.type === "file") {
+          if (part.fieldname === "audios") {
+            if (uploads.length >= MIX_AUDIO_MAX_COUNT) {
+              part.file.resume();
+              throw new Error(`Maximum ${MIX_AUDIO_MAX_COUNT} audio tracks allowed per mix job.`);
+            }
+            const remaining = config.maxJobSizeBytes - totalBytes;
+            const saved = await saveMultipartStream(part, workDir, "any-audio", remaining);
+            uploads.push(saved);
+            totalBytes += saved.sizeBytes;
+          } else {
+            part.file.resume();
+          }
+        } else if (part.fieldname === "options" && typeof part.value === "string") {
+          rawOptions = part.value;
+        }
+      }
+
+      if (uploads.length < MIX_AUDIO_MIN_COUNT) {
+        throw new Error(`Upload at least ${MIX_AUDIO_MIN_COUNT} audio tracks to mix.`);
+      }
+
+      let parsedJson: unknown;
+      try {
+        parsedJson = rawOptions ? JSON.parse(rawOptions) : {};
+      } catch {
+        throw new Error("Mix audio options payload is not valid JSON.");
+      }
+
+      const validatedOptions = mixAudioOptionsSchema.safeParse(parsedJson);
+      if (!validatedOptions.success) {
+        const firstIssue = validatedOptions.error.issues[0];
+        throw new Error(
+          firstIssue
+            ? `Invalid option (${firstIssue.path.join(".")}): ${firstIssue.message}`
+            : "Invalid mix audio options.",
+        );
+      }
+
+      const job = jobManager.enqueue({
+        id: jobId,
+        toolId: "mix-audio",
+        options: validatedOptions.data,
+        audioPaths: uploads.map((u) => u.filePath),
+        originalAudioName: uploads[0].originalName,
+        workDir,
+      });
+
+      return reply.code(202).send(jobManager.getPublic(job.id, true));
+    } catch (err) {
+      await storage.removeJobDir(jobId);
+      const message =
+        err instanceof Error ? err.message : "Could not create mix audio job.";
+      return reply.code(400).send({ error: message });
+    }
+  });
+
+  app.post("/v1/jobs/merge-audio", async (request, reply) => {
+    const jobId = jobManager.generateId();
+    const workDir = await storage.ensureJobDir(jobId);
+
+    const uploads: StreamedUpload[] = [];
+    let rawOptions = "";
+    let totalBytes = 0;
+
+    try {
+      const parts = request.parts();
+      for await (const part of parts) {
+        if (part.type === "file") {
+          if (part.fieldname === "audios") {
+            if (uploads.length >= MERGE_AUDIO_MAX_COUNT) {
+              part.file.resume();
+              throw new Error(`Maximum ${MERGE_AUDIO_MAX_COUNT} audio files allowed per merge job.`);
+            }
+            const remaining = config.maxJobSizeBytes - totalBytes;
+            const saved = await saveMultipartStream(part, workDir, "any-audio", remaining);
+            uploads.push(saved);
+            totalBytes += saved.sizeBytes;
+          } else {
+            part.file.resume();
+          }
+        } else if (part.fieldname === "options" && typeof part.value === "string") {
+          rawOptions = part.value;
+        }
+      }
+
+      if (uploads.length < MERGE_AUDIO_MIN_COUNT) {
+        throw new Error(`Upload at least ${MERGE_AUDIO_MIN_COUNT} audio files to merge.`);
+      }
+
+      let parsedJson: unknown;
+      try {
+        parsedJson = rawOptions ? JSON.parse(rawOptions) : {};
+      } catch {
+        throw new Error("Merge audio options payload is not valid JSON.");
+      }
+
+      const validatedOptions = mergeAudioOptionsSchema.safeParse(parsedJson);
+      if (!validatedOptions.success) {
+        const firstIssue = validatedOptions.error.issues[0];
+        throw new Error(
+          firstIssue
+            ? `Invalid option (${firstIssue.path.join(".")}): ${firstIssue.message}`
+            : "Invalid merge audio options.",
+        );
+      }
+
+      const job = jobManager.enqueue({
+        id: jobId,
+        toolId: "merge-audio",
+        options: validatedOptions.data,
+        audioPaths: uploads.map((u) => u.filePath),
+        originalAudioName: uploads[0].originalName,
+        workDir,
+      });
+
+      return reply.code(202).send(jobManager.getPublic(job.id, true));
+    } catch (err) {
+      await storage.removeJobDir(jobId);
+      const message =
+        err instanceof Error ? err.message : "Could not create merge audio job.";
+      return reply.code(400).send({ error: message });
+    }
+  });
+
+  app.post("/v1/jobs/increase-volume", async (request, reply) => {
+    const jobId = jobManager.generateId();
+    const workDir = await storage.ensureJobDir(jobId);
+
+    let audioUpload: StreamedUpload | undefined;
+    let rawOptions = "";
+
+    try {
+      const parts = request.parts();
+      for await (const part of parts) {
+        if (part.type === "file") {
+          if (part.fieldname === "audio") {
+            audioUpload = await saveMultipartStream(
+              part,
+              workDir,
+              "any-audio",
+              config.maxJobSizeBytes,
+            );
+          } else {
+            part.file.resume();
+          }
+        } else if (part.fieldname === "options" && typeof part.value === "string") {
+          rawOptions = part.value;
+        }
+      }
+
+      if (!audioUpload) {
+        throw new Error("A supported audio file is required.");
+      }
+
+      let parsedJson: unknown;
+      try {
+        parsedJson = rawOptions ? JSON.parse(rawOptions) : {};
+      } catch {
+        throw new Error("Volume options payload is not valid JSON.");
+      }
+
+      const validatedOptions = increaseVolumeOptionsSchema.safeParse(parsedJson);
+      if (!validatedOptions.success) {
+        const firstIssue = validatedOptions.error.issues[0];
+        throw new Error(
+          firstIssue
+            ? `Invalid option (${firstIssue.path.join(".")}): ${firstIssue.message}`
+            : "Invalid volume options.",
+        );
+      }
+
+      const job = jobManager.enqueue({
+        id: jobId,
+        toolId: "increase-volume",
+        options: validatedOptions.data,
+        audioPath: audioUpload.filePath,
+        originalAudioName: audioUpload.originalName,
+        workDir,
+      });
+
+      return reply.code(202).send(jobManager.getPublic(job.id, true));
+    } catch (err) {
+      await storage.removeJobDir(jobId);
+      const message =
+        err instanceof Error ? err.message : "Could not create increase volume job.";
+      return reply.code(400).send({ error: message });
+    }
+  });
+
+  app.post("/v1/jobs/cut-audio", async (request, reply) => {
+    const jobId = jobManager.generateId();
+    const workDir = await storage.ensureJobDir(jobId);
+
+    let audioUpload: StreamedUpload | undefined;
+    let rawOptions = "";
+
+    try {
+      const parts = request.parts();
+      for await (const part of parts) {
+        if (part.type === "file") {
+          if (part.fieldname === "audio") {
+            audioUpload = await saveMultipartStream(
+              part,
+              workDir,
+              "any-audio",
+              config.maxJobSizeBytes,
+            );
+          } else {
+            part.file.resume();
+          }
+        } else if (part.fieldname === "options" && typeof part.value === "string") {
+          rawOptions = part.value;
+        }
+      }
+
+      if (!audioUpload) {
+        throw new Error("A supported audio file is required.");
+      }
+
+      let parsedJson: unknown;
+      try {
+        parsedJson = rawOptions ? JSON.parse(rawOptions) : {};
+      } catch {
+        throw new Error("Cut audio options payload is not valid JSON.");
+      }
+
+      const validatedOptions = cutAudioOptionsSchema.safeParse(parsedJson);
+      if (!validatedOptions.success) {
+        const firstIssue = validatedOptions.error.issues[0];
+        throw new Error(
+          firstIssue
+            ? `Invalid option (${firstIssue.path.join(".")}): ${firstIssue.message}`
+            : "Invalid cut audio options.",
+        );
+      }
+
+      const job = jobManager.enqueue({
+        id: jobId,
+        toolId: "cut-audio",
+        options: validatedOptions.data,
+        audioPath: audioUpload.filePath,
+        originalAudioName: audioUpload.originalName,
+        workDir,
+      });
+
+      return reply.code(202).send(jobManager.getPublic(job.id, true));
+    } catch (err) {
+      await storage.removeJobDir(jobId);
+      const message =
+        err instanceof Error ? err.message : "Could not create cut audio job.";
+      return reply.code(400).send({ error: message });
+    }
+  });
+
+  app.post("/v1/jobs/compress-audio", async (request, reply) => {
+    const jobId = jobManager.generateId();
+    const workDir = await storage.ensureJobDir(jobId);
+
+    let audioUpload: StreamedUpload | undefined;
+    let rawOptions = "";
+
+    try {
+      const parts = request.parts();
+      for await (const part of parts) {
+        if (part.type === "file") {
+          if (part.fieldname === "audio") {
+            audioUpload = await saveMultipartStream(
+              part,
+              workDir,
+              "any-audio",
+              config.maxJobSizeBytes,
+            );
+          } else {
+            part.file.resume();
+          }
+        } else if (part.fieldname === "options" && typeof part.value === "string") {
+          rawOptions = part.value;
+        }
+      }
+
+      if (!audioUpload) {
+        throw new Error("A supported audio file is required.");
+      }
+
+      let parsedJson: unknown;
+      try {
+        parsedJson = rawOptions ? JSON.parse(rawOptions) : {};
+      } catch {
+        throw new Error("Compression options payload is not valid JSON.");
+      }
+
+      const validatedOptions = compressAudioOptionsSchema.safeParse(parsedJson);
+      if (!validatedOptions.success) {
+        const firstIssue = validatedOptions.error.issues[0];
+        throw new Error(
+          firstIssue
+            ? `Invalid option (${firstIssue.path.join(".")}): ${firstIssue.message}`
+            : "Invalid audio compression options.",
+        );
+      }
+
+      const job = jobManager.enqueue({
+        id: jobId,
+        toolId: "compress-audio",
+        options: validatedOptions.data,
+        audioPath: audioUpload.filePath,
+        originalAudioName: audioUpload.originalName,
+        workDir,
+      });
+
+      return reply.code(202).send(jobManager.getPublic(job.id, true));
+    } catch (err) {
+      await storage.removeJobDir(jobId);
+      const message =
+        err instanceof Error ? err.message : "Could not create compress audio job.";
+      return reply.code(400).send({ error: message });
+    }
+  });
+
+  app.post("/v1/jobs/change-audio-speed", async (request, reply) => {
+    const jobId = jobManager.generateId();
+    const workDir = await storage.ensureJobDir(jobId);
+
+    let audioUpload: StreamedUpload | undefined;
+    let rawOptions = "";
+
+    try {
+      const parts = request.parts();
+      for await (const part of parts) {
+        if (part.type === "file") {
+          if (part.fieldname === "audio") {
+            audioUpload = await saveMultipartStream(
+              part,
+              workDir,
+              "any-audio",
+              config.maxJobSizeBytes,
+            );
+          } else {
+            part.file.resume();
+          }
+        } else if (part.fieldname === "options" && typeof part.value === "string") {
+          rawOptions = part.value;
+        }
+      }
+
+      if (!audioUpload) {
+        throw new Error("A supported audio file is required.");
+      }
+
+      let parsedJson: unknown;
+      try {
+        parsedJson = rawOptions ? JSON.parse(rawOptions) : {};
+      } catch {
+        throw new Error("Speed options payload is not valid JSON.");
+      }
+
+      const validatedOptions = changeAudioSpeedOptionsSchema.safeParse(parsedJson);
+      if (!validatedOptions.success) {
+        const firstIssue = validatedOptions.error.issues[0];
+        throw new Error(
+          firstIssue
+            ? `Invalid option (${firstIssue.path.join(".")}): ${firstIssue.message}`
+            : "Invalid audio speed options.",
+        );
+      }
+
+      const job = jobManager.enqueue({
+        id: jobId,
+        toolId: "change-audio-speed",
+        options: validatedOptions.data,
+        audioPath: audioUpload.filePath,
+        originalAudioName: audioUpload.originalName,
+        workDir,
+      });
+
+      return reply.code(202).send(jobManager.getPublic(job.id, true));
+    } catch (err) {
+      await storage.removeJobDir(jobId);
+      const message =
+        err instanceof Error ? err.message : "Could not create change audio speed job.";
       return reply.code(400).send({ error: message });
     }
   });
@@ -682,7 +1574,7 @@ export function registerJobRoutes(
       const parts = request.parts();
       for await (const part of parts) {
         if (part.type === "file") {
-          const remaining = config.maxJobSizeBytes - totalBytes;
+          const remaining = config.maxVideoJobSizeBytes - totalBytes;
           if (part.fieldname === "image") {
             imageUpload = await saveMultipartStream(part, workDir, "image", remaining);
             totalBytes += imageUpload.sizeBytes;
@@ -964,7 +1856,7 @@ export function registerJobRoutes(
       const parts = request.parts();
       for await (const part of parts) {
         if (part.type === "file") {
-          const remaining = config.maxJobSizeBytes - totalBytes;
+          const remaining = config.maxVideoJobSizeBytes - totalBytes;
           if (part.fieldname === "image") {
             imageUpload = await saveMultipartStream(part, workDir, "image", remaining);
             totalBytes += imageUpload.sizeBytes;
@@ -1443,9 +2335,17 @@ export function registerJobRoutes(
         return reply.code(403).send({ error: "Invalid or missing download token." });
       }
 
+      const safeHeaderName = job.output.filename
+        .replace(/[\r\n"\\]+/g, "_")
+        .replace(/[^\x20-\x7e]/g, "_");
+      const encodedName = encodeURIComponent(job.output.filename);
+
       reply
         .header("Content-Type", job.output.mimeType)
-        .header("Content-Disposition", `attachment; filename="${job.output.filename}"`)
+        .header(
+          "Content-Disposition",
+          `attachment; filename="${safeHeaderName}"; filename*=UTF-8''${encodedName}`,
+        )
         .header("Content-Length", String(job.output.sizeBytes))
         .header("X-Content-Type-Options", "nosniff");
 

@@ -12,6 +12,7 @@ import {
 } from "@convertonlinething/shared";
 import { getAvailableEncoders, getAvailableMuxers, runFfmpeg } from "../ffmpeg/runner";
 import { probeMedia } from "../ffprobe/probe";
+import { validateAudioOutput } from "../audio/validation";
 
 const H264_CRF: Record<VideoQualityPreset, number> = {
   smaller: 28,
@@ -237,7 +238,26 @@ export async function convertAudio(input: {
     );
   }
 
-  const args: string[] = ["-y", "-i", input.inputPath, "-map", "0:a:0", "-vn", "-c:a", strat.encoder];
+  if (strat.id === "m4r" && durationSeconds > 40) {
+    warnings.push(
+      `This audio is ${durationSeconds.toFixed(1)}s long. iPhone M4R ringtones are typically limited to 30–40 seconds.`,
+    );
+  } else if (strat.id === "amr") {
+    warnings.push("AMR uses 8 kHz mono speech compression; music fidelity will be reduced.");
+  }
+
+  const args: string[] = [
+    "-y",
+    "-i",
+    input.inputPath,
+    "-map",
+    "0:a:0",
+    "-map_metadata",
+    "0",
+    "-vn",
+    "-c:a",
+    strat.encoder,
+  ];
 
   if (strat.fixedBitrate) {
     args.push("-b:a", strat.fixedBitrate);
@@ -279,22 +299,21 @@ export async function convertAudio(input: {
   });
 
   input.onProgress?.(95, "Verifying converted audio...");
-  const verified = await probeMedia(input.outputPath, { ffprobePath: input.ffprobePath });
-  const outAudio = verified.streams?.find((s) => s.codec_type === "audio");
-  if (!outAudio) {
-    throw new Error("Output verification failed: converted file is missing an audio stream.");
-  }
+  const verified = await validateAudioOutput(input.outputPath, {
+    ffmpegPath: input.ffmpegPath,
+    ffprobePath: input.ffprobePath,
+    signal: input.signal,
+  });
 
-  const outDur = Number(verified.format?.duration ?? durationSeconds);
   input.onProgress?.(100, "Audio conversion complete.");
   return {
     outputPath: input.outputPath,
     format: strat.id,
     mimeType: strat.mimeType,
-    codec: outAudio.codec_name ?? strat.encoder,
-    durationSeconds: Number.isFinite(outDur) ? outDur : 0,
-    sampleRate: outAudio.sample_rate ? Number(outAudio.sample_rate) : undefined,
-    channels: outAudio.channels,
+    codec: verified.codec,
+    durationSeconds: verified.durationSeconds || durationSeconds,
+    sampleRate: verified.sampleRate,
+    channels: verified.channels,
     warnings,
   };
 }

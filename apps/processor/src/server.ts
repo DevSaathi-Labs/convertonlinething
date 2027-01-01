@@ -42,7 +42,7 @@ async function start() {
     limits: {
       files: 20,
       fields: 6,
-      fileSize: config.maxJobSizeBytes,
+      fileSize: Math.max(config.maxJobSizeBytes, config.maxVideoJobSizeBytes),
       fieldSize: 32 * 1024,
     },
   });

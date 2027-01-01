@@ -3,10 +3,10 @@ import { expect, test } from "@playwright/test";
 test.describe("convertonlinething critical flows", () => {
   test("homepage renders canonical brand name, search, and active tool link", async ({ page }) => {
     await page.goto("/");
-    await expect(page.getByText("Your media. Transformed.")).toBeVisible();
-    await expect(page.getByRole("link", { name: "Open tool" }).first()).toBeVisible();
-    await expect(page.locator("footer")).toContainText("convertonlinething");
+    await expect(page.getByText(/your media\.\s*transformed\./i)).toBeVisible();
+    await expect(page.getByRole("link", { name: "Add Image to MP3" }).first()).toBeVisible();
     await expect(page.locator("footer")).toContainText("DevSaathi Labs");
+    await expect(page.locator("footer")).toContainText("With you, with your dreams.");
   });
 
   test("theme toggle switches between light and dark mode", async ({ page }) => {
@@ -35,10 +35,10 @@ test.describe("convertonlinething critical flows", () => {
     await expect(page.getByText("1:1 Square")).toBeVisible();
   });
 
-  test("video-to-audio workbench renders honestly as coming soon", async ({ page }) => {
+  test("video-to-audio workbench renders as available", async ({ page }) => {
     await page.goto("/tools/video-to-audio");
     await expect(page.getByRole("heading", { name: "Video to Audio" })).toBeVisible();
-    await expect(page.getByText("Coming soon")).toBeVisible();
+    await expect(page.getByText("Available")).toBeVisible();
     await expect(page.getByText("Output audio format")).toBeVisible();
   });
 

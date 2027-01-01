@@ -62,14 +62,14 @@ describe("Video to Audio validation", () => {
     expect(verifyFileSignature(Buffer.from("plain text"), "video").valid).toBe(false);
   });
 
-  it("discovers Video to Audio as under-development in the registry", () => {
+  it("discovers Video to Audio as available in the registry", () => {
     const found = searchTools("video to audio");
     expect(
       found.some(
         (t) =>
           t.id === "audio-extract-audio-from-video" &&
           t.route === "/tools/video-to-audio" &&
-          t.status === "under-development",
+          t.status === "available",
       ),
     ).toBe(true);
   });

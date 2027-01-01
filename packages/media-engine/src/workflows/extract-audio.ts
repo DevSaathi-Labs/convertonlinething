@@ -9,6 +9,7 @@ import {
 } from "@convertonlinething/shared";
 import { getAvailableEncoders, runFfmpeg } from "../ffmpeg/runner";
 import { probeMedia } from "../ffprobe/probe";
+import { validateAudioOutput } from "../audio/validation";
 
 export async function inspectVideoForAudio(
   videoPath: string,
@@ -133,7 +134,7 @@ export async function extractAudioFromVideo(
     args.push("-t", targetDuration.toFixed(3));
   }
 
-  args.push("-map", `0:a:${streamIdx}`, "-vn");
+  args.push("-map", `0:a:${streamIdx}`, "-map_metadata", "0", "-vn", "-sn", "-dn");
   args.push("-c:a", formatMeta.encoder);
 
   if (formatMeta.supportsBitrate) {
@@ -169,24 +170,21 @@ export async function extractAudioFromVideo(
   });
 
   input.onProgress?.(95, "Verifying extracted audio output...");
-  const verified = await probeMedia(input.outputPath, {
+  const verified = await validateAudioOutput(input.outputPath, {
+    ffmpegPath: input.ffmpegPath,
     ffprobePath: input.ffprobePath,
+    signal: input.signal,
   });
-  const outAudio = verified.streams?.find((s) => s.codec_type === "audio");
-  if (!outAudio) {
-    throw new Error("Output verification failed: no audio stream found in extracted file.");
-  }
 
-  const outDuration = Number(verified.format?.duration ?? targetDuration);
   input.onProgress?.(100, "Audio extracted successfully.");
 
   return {
     outputPath: input.outputPath,
     format: input.options.outputFormat,
     mimeType: formatMeta.mimeType,
-    codec: outAudio.codec_name ?? formatMeta.encoder,
-    durationSeconds: Number.isFinite(outDuration) && outDuration > 0 ? outDuration : targetDuration,
-    sampleRate: outAudio.sample_rate ? Number(outAudio.sample_rate) : undefined,
-    channels: outAudio.channels,
+    codec: verified.codec,
+    durationSeconds: verified.durationSeconds > 0 ? verified.durationSeconds : targetDuration,
+    sampleRate: verified.sampleRate,
+    channels: verified.channels,
   };
 }

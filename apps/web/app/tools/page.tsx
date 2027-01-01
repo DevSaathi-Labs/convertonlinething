@@ -2,7 +2,7 @@
 
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { Search, X } from "lucide-react";
+import { Film, ImageIcon, Music, Search, X } from "lucide-react";
 import {
   CATEGORY_META,
   searchTools,
@@ -10,17 +10,43 @@ import {
 } from "@convertonlinething/tool-catalog";
 import { ToolCard } from "@/components/shared/ToolCard";
 
+const CATEGORY_TAB_STYLE: Record<ToolCategory, { icon: typeof Music; active: string }> = {
+  audio: {
+    icon: Music,
+    active: "bg-[#FA500F]/20 text-[#FA500F] dark:text-[#FF7A45] border border-[#FA500F]/50",
+  },
+  video: {
+    icon: Film,
+    active: "bg-[#0042FF]/15 text-[#0042FF] dark:text-[#6C96FF] border border-[#0042FF]/50",
+  },
+  image: {
+    icon: ImageIcon,
+    active: "bg-[#DE7356]/20 text-[#C55A3E] dark:text-[#DE7356] border border-[#DE7356]/50",
+  },
+};
+
 function ToolsCatalogueContent() {
   const params = useSearchParams();
-  const initialCategory = params.get("category") as ToolCategory | null;
+  const paramCategory = params.get("category") as ToolCategory | null;
+  const resolvedParam: ToolCategory | "all" =
+    paramCategory && paramCategory in CATEGORY_META ? paramCategory : "all";
 
   const [query, setQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const inputRef = useRef<HTMLInputElement | null>(null);
 
-  const [selectedCategory, setSelectedCategory] = useState<ToolCategory | "all">(
-    initialCategory && initialCategory in CATEGORY_META ? initialCategory : "all",
-  );
+  const [selectedCategory, setSelectedCategory] = useState<ToolCategory | "all">(resolvedParam);
+
+  // Keep selected tab synced with URL query param changes (e.g. Back links, homepage cards).
+  useEffect(() => {
+    setSelectedCategory(resolvedParam);
+  }, [resolvedParam]);
+
+  const handleSelectCategory = (next: ToolCategory | "all") => {
+    setSelectedCategory(next);
+    const url = next === "all" ? "/tools" : `/tools?category=${next}`;
+    window.history.replaceState(null, "", url);
+  };
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -42,7 +68,6 @@ function ToolsCatalogueContent() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [searchOpen]);
 
-  const allCount = useMemo(() => searchTools("").length, []);
   const filtered = useMemo(
     () => searchTools(query, selectedCategory === "all" ? undefined : selectedCategory),
     [query, selectedCategory],
@@ -54,47 +79,52 @@ function ToolsCatalogueContent() {
     <div className="mx-auto max-w-6xl px-4 sm:px-6 py-10 sm:py-14">
       <div className="mx-auto max-w-2xl text-center">
         <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-[var(--text-primary)]">
-          All tools
+          {selectedCategory === "all" ? "All tools" : `${CATEGORY_META[selectedCategory].label} tools`}
         </h1>
         <p className="mt-2.5 text-sm sm:text-base text-[var(--text-secondary)]">
-          Audio, video and standalone image workflows in one clean workspace.
+          {selectedCategory === "all"
+            ? "Audio, video and standalone image workflows in one clean workspace."
+            : CATEGORY_META[selectedCategory].description}
         </p>
       </div>
 
-      <div className="mt-8 flex flex-wrap items-center justify-center gap-2.5">
+      <div className="mt-7 sm:mt-8 flex flex-wrap items-center justify-center gap-2.5">
         <div
           role="tablist"
           aria-label="Filter tools by category"
-          className="inline-flex flex-wrap items-center gap-1 rounded-full border border-[var(--border-color)]/80 bg-[var(--bg-surface)]/85 p-1 backdrop-blur-sm"
+          className="inline-flex max-w-full flex-wrap justify-center items-center gap-1 rounded-2xl sm:rounded-full border border-[var(--border-color)]/80 bg-[var(--bg-surface)]/85 p-1 backdrop-blur-sm"
         >
           <button
             type="button"
             role="tab"
             aria-selected={selectedCategory === "all"}
-            onClick={() => setSelectedCategory("all")}
-            className={`rounded-full px-4 py-1.5 text-xs font-medium transition-all ${
+            onClick={() => handleSelectCategory("all")}
+            className={`cursor-pointer rounded-full px-3.5 sm:px-4 py-2 sm:py-1.5 text-xs font-medium transition-all ${
               selectedCategory === "all"
                 ? "bg-[var(--brand-terracotta)]/18 text-[var(--brand-terracotta)] border border-[var(--brand-terracotta)]/45"
                 : "border border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
             }`}
           >
-            All ({allCount})
+            All
           </button>
           {categoryKeys.map((key) => {
             const active = selectedCategory === key;
+            const style = CATEGORY_TAB_STYLE[key];
+            const Icon = style.icon;
             return (
               <button
                 key={key}
                 type="button"
                 role="tab"
                 aria-selected={active}
-                onClick={() => setSelectedCategory(key)}
-                className={`rounded-full px-4 py-1.5 text-xs font-medium transition-all ${
+                onClick={() => handleSelectCategory(key)}
+                className={`cursor-pointer inline-flex items-center gap-1.5 rounded-full px-3.5 sm:px-4 py-2 sm:py-1.5 text-xs font-medium transition-all ${
                   active
-                    ? "bg-[var(--brand-terracotta)]/18 text-[var(--brand-terracotta)] border border-[var(--brand-terracotta)]/45"
+                    ? style.active
                     : "border border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                 }`}
               >
+                <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 {CATEGORY_META[key].label}
               </button>
             );
@@ -148,11 +178,7 @@ function ToolsCatalogueContent() {
         )}
       </div>
 
-      <p className="mt-5 text-center text-xs text-[var(--text-secondary)]">
-        {filtered.length} tool{filtered.length === 1 ? "" : "s"}
-      </p>
-
-      <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {filtered.map((tool) => (
           <ToolCard key={tool.id} tool={tool} />
         ))}

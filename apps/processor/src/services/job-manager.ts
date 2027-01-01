@@ -1,28 +1,41 @@
 import crypto from "node:crypto";
 import type {
   AddImageToMp3Options,
+  AddTransitionOptions,
+  AudioToVideoOptions,
   BlurImageOptions,
   BrightenImageOptions,
+  ChangeAudioSpeedOptions,
   ChangeBackgroundOptions,
   ChangeGifSpeedOptions,
+  CompressAudioOptions,
   CompressImageOptions,
   ConversionMode,
   ConvertAudioOptions,
   ConvertImageOptions,
   ConvertVideoOptions,
   CropImageOptions,
+  CutAudioOptions,
   ExtractFromVideoOptions,
   GifToVideoOptions,
   ImageToVideoOptions,
+  IncreaseVolumeOptions,
   JobOutputInfo,
   JobPublicRecord,
   JobStage,
   JobStatus,
+  MergeAudioOptions,
   MergeImagesOptions,
+  MixAudioOptions,
   RemoveBackgroundOptions,
+  RemoveNoiseOptions,
+  RemoveSilenceOptions,
+  RepairM4aOptions,
+  RemoveAudioFromVideoOptions,
   ResizeImageOptions,
   RotateImageOptions,
   ToolId,
+  VideoEditOptions,
   VideoToAudioOptions,
   WatermarkImageOptions,
 } from "@convertonlinething/shared";
@@ -48,7 +61,20 @@ export type AnyJobOptions =
   | ExtractFromVideoOptions
   | ImageToVideoOptions
   | GifToVideoOptions
-  | ChangeGifSpeedOptions;
+  | ChangeGifSpeedOptions
+  | ChangeAudioSpeedOptions
+  | CompressAudioOptions
+  | CutAudioOptions
+  | IncreaseVolumeOptions
+  | MergeAudioOptions
+  | MixAudioOptions
+  | AudioToVideoOptions
+  | RemoveNoiseOptions
+  | RepairM4aOptions
+  | AddTransitionOptions
+  | RemoveAudioFromVideoOptions
+  | RemoveSilenceOptions
+  | VideoEditOptions;
 
 export interface InternalJobRecord {
   id: string;
@@ -73,15 +99,30 @@ export interface InternalJobRecord {
     | "extract-from-video"
     | "image-to-video"
     | "gif-to-video"
-    | "change-gif-speed";
+    | "change-gif-speed"
+    | "change-audio-speed"
+    | "compress-audio"
+    | "cut-audio"
+    | "increase-volume"
+    | "merge-audio"
+    | "mix-audio"
+    | "audio-to-video"
+    | "remove-noise"
+    | "repair-m4a"
+    | "add-transition"
+    | "remove-audio-from-video"
+    | "remove-silence"
+    | "video-edit";
   status: JobStatus;
   options: AnyJobOptions;
   audioPath?: string;
+  audioPaths?: string[];
   imagePath?: string;
   imagePaths?: string[];
   logoPath?: string;
   backgroundImagePath?: string;
   videoPath?: string;
+  videoPaths?: string[];
   originalAudioName: string;
   workDir: string;
   outputPath?: string;
@@ -163,11 +204,13 @@ export class JobManager {
     toolId?: ToolId;
     options: AnyJobOptions;
     audioPath?: string;
+    audioPaths?: string[];
     imagePath?: string;
     imagePaths?: string[];
     logoPath?: string;
     backgroundImagePath?: string;
     videoPath?: string;
+    videoPaths?: string[];
     originalAudioName: string;
     workDir: string;
   }): InternalJobRecord {
@@ -210,7 +253,33 @@ export class JobManager {
                                       ? "gif-to-video"
                                       : toolId === "change-gif-speed"
                                         ? "change-gif-speed"
-                                        : (input.options as AddImageToMp3Options).mode;
+                                        : toolId === "change-audio-speed"
+                                          ? "change-audio-speed"
+                                          : toolId === "compress-audio"
+                                            ? "compress-audio"
+                                            : toolId === "cut-audio"
+                                              ? "cut-audio"
+                                              : toolId === "increase-volume"
+                                                ? "increase-volume"
+                                                : toolId === "merge-audio"
+                                                  ? "merge-audio"
+                                                  : toolId === "mix-audio"
+                                                    ? "mix-audio"
+                                                    : toolId === "audio-to-video"
+                                                      ? "audio-to-video"
+                                                      : toolId === "remove-noise"
+                                                        ? "remove-noise"
+                                                        : toolId === "repair-m4a"
+                                                          ? "repair-m4a"
+                                                          : toolId === "add-transition"
+                                                            ? "add-transition"
+                                                            : toolId === "remove-audio-from-video"
+                                                              ? "remove-audio-from-video"
+                                                              : toolId === "remove-silence"
+                                                                ? "remove-silence"
+                                                                : toolId === "video-edit"
+                                                                  ? "video-edit"
+                                                                  : (input.options as AddImageToMp3Options).mode;
 
     const record: InternalJobRecord = {
       id: input.id,
@@ -220,11 +289,13 @@ export class JobManager {
       status: "queued",
       options: input.options,
       audioPath: input.audioPath,
+      audioPaths: input.audioPaths,
       imagePath: input.imagePath,
       imagePaths: input.imagePaths,
       logoPath: input.logoPath,
       backgroundImagePath: input.backgroundImagePath,
       videoPath: input.videoPath,
+      videoPaths: input.videoPaths,
       originalAudioName: input.originalAudioName,
       workDir: input.workDir,
       createdAt: now,

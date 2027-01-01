@@ -1,25 +1,38 @@
 import type {
   AddImageToMp3Options,
+  AddTransitionOptions,
   AudioInspectionResult,
+  AudioToVideoOptions,
   BlurImageOptions,
   BrightenImageOptions,
+  ChangeAudioSpeedOptions,
   ChangeBackgroundOptions,
   ChangeGifSpeedOptions,
+  CompressAudioOptions,
   CompressImageOptions,
   ConvertAudioOptions,
   ConvertImageOptions,
   ConvertVideoOptions,
   CropImageOptions,
+  CutAudioOptions,
   ExtractFromVideoOptions,
   GifToVideoOptions,
   ImageInspectionResult,
   ImageToVideoOptions,
+  IncreaseVolumeOptions,
   JobPublicRecord,
+  MergeAudioOptions,
   MergeImagesOptions,
+  MixAudioOptions,
   ProcessorCapabilities,
   RemoveBackgroundOptions,
+  RemoveNoiseOptions,
+  RemoveSilenceOptions,
+  RemoveAudioFromVideoOptions,
+  RepairM4aOptions,
   ResizeImageOptions,
   RotateImageOptions,
+  VideoEditOptions,
   VideoInspectionResult,
   VideoToAudioOptions,
   WatermarkImageOptions,
@@ -838,6 +851,885 @@ export function submitCompressImageJob(
 
     const form = new FormData();
     form.append("image", imageFile, imageFile.name);
+    form.append("options", JSON.stringify(options));
+    xhr.send(form);
+  });
+}
+
+export function submitVideoEditJob(
+  files: { videos: File[]; audio?: File | null; image?: File | null },
+  options: VideoEditOptions,
+  onUploadProgress: (percent: number) => void,
+  signal?: AbortSignal,
+): Promise<JobPublicRecord> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", `${PROCESSOR_URL}/v1/jobs/video-edit`, true);
+
+    const onAbort = () => xhr.abort();
+    if (signal) {
+      if (signal.aborted) {
+        reject(new Error("Upload cancelled."));
+        return;
+      }
+      signal.addEventListener("abort", onAbort, { once: true });
+    }
+
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable && event.total > 0) {
+        onUploadProgress(Math.round((event.loaded / event.total) * 100));
+      }
+    };
+
+    xhr.onerror = () => {
+      signal?.removeEventListener("abort", onAbort);
+      reject(
+        new Error(
+          "Could not reach the processing service. Verify the processor backend is running and try again.",
+        ),
+      );
+    };
+
+    xhr.onabort = () => {
+      signal?.removeEventListener("abort", onAbort);
+      reject(new Error("Upload cancelled."));
+    };
+
+    xhr.onload = () => {
+      signal?.removeEventListener("abort", onAbort);
+      let body: Record<string, unknown> = {};
+      try {
+        body = JSON.parse(xhr.responseText || "{}");
+      } catch {
+        // Fallback below
+      }
+      if (xhr.status >= 200 && xhr.status < 300) {
+        resolve(body as unknown as JobPublicRecord);
+      } else {
+        reject(
+          new Error(
+            typeof body.error === "string"
+              ? body.error
+              : `Upload failed with status ${xhr.status}.`,
+          ),
+        );
+      }
+    };
+
+    const form = new FormData();
+    for (const v of files.videos) form.append("videos", v, v.name);
+    if (files.audio) form.append("audio", files.audio, files.audio.name);
+    if (files.image) form.append("image", files.image, files.image.name);
+    form.append("options", JSON.stringify(options));
+    xhr.send(form);
+  });
+}
+
+export function submitRemoveSilenceJob(
+  audioFile: File,
+  options: RemoveSilenceOptions,
+  onUploadProgress: (percent: number) => void,
+  signal?: AbortSignal,
+): Promise<JobPublicRecord> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", `${PROCESSOR_URL}/v1/jobs/remove-silence`, true);
+
+    const onAbort = () => xhr.abort();
+    if (signal) {
+      if (signal.aborted) {
+        reject(new Error("Upload cancelled."));
+        return;
+      }
+      signal.addEventListener("abort", onAbort, { once: true });
+    }
+
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable && event.total > 0) {
+        onUploadProgress(Math.round((event.loaded / event.total) * 100));
+      }
+    };
+
+    xhr.onerror = () => {
+      signal?.removeEventListener("abort", onAbort);
+      reject(
+        new Error(
+          "Could not reach the processing service. Verify the processor backend is running and try again.",
+        ),
+      );
+    };
+
+    xhr.onabort = () => {
+      signal?.removeEventListener("abort", onAbort);
+      reject(new Error("Upload cancelled."));
+    };
+
+    xhr.onload = () => {
+      signal?.removeEventListener("abort", onAbort);
+      let body: Record<string, unknown> = {};
+      try {
+        body = JSON.parse(xhr.responseText || "{}");
+      } catch {
+        // Fallback below
+      }
+      if (xhr.status >= 200 && xhr.status < 300) {
+        resolve(body as unknown as JobPublicRecord);
+      } else {
+        reject(
+          new Error(
+            typeof body.error === "string"
+              ? body.error
+              : `Upload failed with status ${xhr.status}.`,
+          ),
+        );
+      }
+    };
+
+    const form = new FormData();
+    form.append("audio", audioFile, audioFile.name);
+    form.append("options", JSON.stringify(options));
+    xhr.send(form);
+  });
+}
+
+export function submitRemoveAudioFromVideoJob(
+  videoFile: File,
+  options: RemoveAudioFromVideoOptions,
+  onUploadProgress: (percent: number) => void,
+  signal?: AbortSignal,
+): Promise<JobPublicRecord> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", `${PROCESSOR_URL}/v1/jobs/remove-audio-from-video`, true);
+
+    const onAbort = () => xhr.abort();
+    if (signal) {
+      if (signal.aborted) {
+        reject(new Error("Upload cancelled."));
+        return;
+      }
+      signal.addEventListener("abort", onAbort, { once: true });
+    }
+
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable && event.total > 0) {
+        onUploadProgress(Math.round((event.loaded / event.total) * 100));
+      }
+    };
+
+    xhr.onerror = () => {
+      signal?.removeEventListener("abort", onAbort);
+      reject(
+        new Error(
+          "Could not reach the processing service. Verify the processor backend is running and try again.",
+        ),
+      );
+    };
+
+    xhr.onabort = () => {
+      signal?.removeEventListener("abort", onAbort);
+      reject(new Error("Upload cancelled."));
+    };
+
+    xhr.onload = () => {
+      signal?.removeEventListener("abort", onAbort);
+      let body: Record<string, unknown> = {};
+      try {
+        body = JSON.parse(xhr.responseText || "{}");
+      } catch {
+        // Fallback below
+      }
+      if (xhr.status >= 200 && xhr.status < 300) {
+        resolve(body as unknown as JobPublicRecord);
+      } else {
+        reject(
+          new Error(
+            typeof body.error === "string"
+              ? body.error
+              : `Upload failed with status ${xhr.status}.`,
+          ),
+        );
+      }
+    };
+
+    const form = new FormData();
+    form.append("video", videoFile, videoFile.name);
+    form.append("options", JSON.stringify(options));
+    xhr.send(form);
+  });
+}
+
+export function submitAddTransitionJob(
+  files: File[],
+  options: AddTransitionOptions,
+  onUploadProgress: (percent: number) => void,
+  signal?: AbortSignal,
+): Promise<JobPublicRecord> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", `${PROCESSOR_URL}/v1/jobs/add-transition`, true);
+
+    const onAbort = () => xhr.abort();
+    if (signal) {
+      if (signal.aborted) {
+        reject(new Error("Upload cancelled."));
+        return;
+      }
+      signal.addEventListener("abort", onAbort, { once: true });
+    }
+
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable && event.total > 0) {
+        onUploadProgress(Math.round((event.loaded / event.total) * 100));
+      }
+    };
+
+    xhr.onerror = () => {
+      signal?.removeEventListener("abort", onAbort);
+      reject(
+        new Error(
+          "Could not reach the processing service. Verify the processor backend is running and try again.",
+        ),
+      );
+    };
+
+    xhr.onabort = () => {
+      signal?.removeEventListener("abort", onAbort);
+      reject(new Error("Upload cancelled."));
+    };
+
+    xhr.onload = () => {
+      signal?.removeEventListener("abort", onAbort);
+      let body: Record<string, unknown> = {};
+      try {
+        body = JSON.parse(xhr.responseText || "{}");
+      } catch {
+        // Fallback below
+      }
+      if (xhr.status >= 200 && xhr.status < 300) {
+        resolve(body as unknown as JobPublicRecord);
+      } else {
+        reject(
+          new Error(
+            typeof body.error === "string"
+              ? body.error
+              : `Upload failed with status ${xhr.status}.`,
+          ),
+        );
+      }
+    };
+
+    const form = new FormData();
+    for (const file of files) {
+      form.append("audios", file, file.name);
+    }
+    form.append("options", JSON.stringify(options));
+    xhr.send(form);
+  });
+}
+
+export function submitRepairM4aJob(
+  audioFile: File,
+  options: RepairM4aOptions,
+  onUploadProgress: (percent: number) => void,
+  signal?: AbortSignal,
+): Promise<JobPublicRecord> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", `${PROCESSOR_URL}/v1/jobs/repair-m4a`, true);
+
+    const onAbort = () => xhr.abort();
+    if (signal) {
+      if (signal.aborted) {
+        reject(new Error("Upload cancelled."));
+        return;
+      }
+      signal.addEventListener("abort", onAbort, { once: true });
+    }
+
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable && event.total > 0) {
+        onUploadProgress(Math.round((event.loaded / event.total) * 100));
+      }
+    };
+
+    xhr.onerror = () => {
+      signal?.removeEventListener("abort", onAbort);
+      reject(
+        new Error(
+          "Could not reach the processing service. Verify the processor backend is running and try again.",
+        ),
+      );
+    };
+
+    xhr.onabort = () => {
+      signal?.removeEventListener("abort", onAbort);
+      reject(new Error("Upload cancelled."));
+    };
+
+    xhr.onload = () => {
+      signal?.removeEventListener("abort", onAbort);
+      let body: Record<string, unknown> = {};
+      try {
+        body = JSON.parse(xhr.responseText || "{}");
+      } catch {
+        // Fallback below
+      }
+      if (xhr.status >= 200 && xhr.status < 300) {
+        resolve(body as unknown as JobPublicRecord);
+      } else {
+        reject(
+          new Error(
+            typeof body.error === "string"
+              ? body.error
+              : `Upload failed with status ${xhr.status}.`,
+          ),
+        );
+      }
+    };
+
+    const form = new FormData();
+    form.append("audio", audioFile, audioFile.name);
+    form.append("options", JSON.stringify(options));
+    xhr.send(form);
+  });
+}
+
+export function submitRemoveNoiseJob(
+  audioFile: File,
+  options: RemoveNoiseOptions,
+  onUploadProgress: (percent: number) => void,
+  signal?: AbortSignal,
+): Promise<JobPublicRecord> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", `${PROCESSOR_URL}/v1/jobs/remove-noise`, true);
+
+    const onAbort = () => xhr.abort();
+    if (signal) {
+      if (signal.aborted) {
+        reject(new Error("Upload cancelled."));
+        return;
+      }
+      signal.addEventListener("abort", onAbort, { once: true });
+    }
+
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable && event.total > 0) {
+        onUploadProgress(Math.round((event.loaded / event.total) * 100));
+      }
+    };
+
+    xhr.onerror = () => {
+      signal?.removeEventListener("abort", onAbort);
+      reject(
+        new Error(
+          "Could not reach the processing service. Verify the processor backend is running and try again.",
+        ),
+      );
+    };
+
+    xhr.onabort = () => {
+      signal?.removeEventListener("abort", onAbort);
+      reject(new Error("Upload cancelled."));
+    };
+
+    xhr.onload = () => {
+      signal?.removeEventListener("abort", onAbort);
+      let body: Record<string, unknown> = {};
+      try {
+        body = JSON.parse(xhr.responseText || "{}");
+      } catch {
+        // Fallback below
+      }
+      if (xhr.status >= 200 && xhr.status < 300) {
+        resolve(body as unknown as JobPublicRecord);
+      } else {
+        reject(
+          new Error(
+            typeof body.error === "string"
+              ? body.error
+              : `Upload failed with status ${xhr.status}.`,
+          ),
+        );
+      }
+    };
+
+    const form = new FormData();
+    form.append("audio", audioFile, audioFile.name);
+    form.append("options", JSON.stringify(options));
+    xhr.send(form);
+  });
+}
+
+export function submitAudioToVideoJob(
+  audioFile: File,
+  options: AudioToVideoOptions,
+  onUploadProgress: (percent: number) => void,
+  signal?: AbortSignal,
+): Promise<JobPublicRecord> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", `${PROCESSOR_URL}/v1/jobs/audio-to-video`, true);
+
+    const onAbort = () => xhr.abort();
+    if (signal) {
+      if (signal.aborted) {
+        reject(new Error("Upload cancelled."));
+        return;
+      }
+      signal.addEventListener("abort", onAbort, { once: true });
+    }
+
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable && event.total > 0) {
+        onUploadProgress(Math.round((event.loaded / event.total) * 100));
+      }
+    };
+
+    xhr.onerror = () => {
+      signal?.removeEventListener("abort", onAbort);
+      reject(
+        new Error(
+          "Could not reach the processing service. Verify the processor backend is running and try again.",
+        ),
+      );
+    };
+
+    xhr.onabort = () => {
+      signal?.removeEventListener("abort", onAbort);
+      reject(new Error("Upload cancelled."));
+    };
+
+    xhr.onload = () => {
+      signal?.removeEventListener("abort", onAbort);
+      let body: Record<string, unknown> = {};
+      try {
+        body = JSON.parse(xhr.responseText || "{}");
+      } catch {
+        // Fallback below
+      }
+      if (xhr.status >= 200 && xhr.status < 300) {
+        resolve(body as unknown as JobPublicRecord);
+      } else {
+        reject(
+          new Error(
+            typeof body.error === "string"
+              ? body.error
+              : `Upload failed with status ${xhr.status}.`,
+          ),
+        );
+      }
+    };
+
+    const form = new FormData();
+    form.append("audio", audioFile, audioFile.name);
+    form.append("options", JSON.stringify(options));
+    xhr.send(form);
+  });
+}
+
+export function submitMixAudioJob(
+  files: File[],
+  options: MixAudioOptions,
+  onUploadProgress: (percent: number) => void,
+  signal?: AbortSignal,
+): Promise<JobPublicRecord> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", `${PROCESSOR_URL}/v1/jobs/mix-audio`, true);
+
+    const onAbort = () => xhr.abort();
+    if (signal) {
+      if (signal.aborted) {
+        reject(new Error("Upload cancelled."));
+        return;
+      }
+      signal.addEventListener("abort", onAbort, { once: true });
+    }
+
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable && event.total > 0) {
+        onUploadProgress(Math.round((event.loaded / event.total) * 100));
+      }
+    };
+
+    xhr.onerror = () => {
+      signal?.removeEventListener("abort", onAbort);
+      reject(
+        new Error(
+          "Could not reach the processing service. Verify the processor backend is running and try again.",
+        ),
+      );
+    };
+
+    xhr.onabort = () => {
+      signal?.removeEventListener("abort", onAbort);
+      reject(new Error("Upload cancelled."));
+    };
+
+    xhr.onload = () => {
+      signal?.removeEventListener("abort", onAbort);
+      let body: Record<string, unknown> = {};
+      try {
+        body = JSON.parse(xhr.responseText || "{}");
+      } catch {
+        // Fallback below
+      }
+      if (xhr.status >= 200 && xhr.status < 300) {
+        resolve(body as unknown as JobPublicRecord);
+      } else {
+        reject(
+          new Error(
+            typeof body.error === "string"
+              ? body.error
+              : `Upload failed with status ${xhr.status}.`,
+          ),
+        );
+      }
+    };
+
+    const form = new FormData();
+    for (const file of files) {
+      form.append("audios", file, file.name);
+    }
+    form.append("options", JSON.stringify(options));
+    xhr.send(form);
+  });
+}
+
+export function submitMergeAudioJob(
+  files: File[],
+  options: MergeAudioOptions,
+  onUploadProgress: (percent: number) => void,
+  signal?: AbortSignal,
+): Promise<JobPublicRecord> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", `${PROCESSOR_URL}/v1/jobs/merge-audio`, true);
+
+    const onAbort = () => xhr.abort();
+    if (signal) {
+      if (signal.aborted) {
+        reject(new Error("Upload cancelled."));
+        return;
+      }
+      signal.addEventListener("abort", onAbort, { once: true });
+    }
+
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable && event.total > 0) {
+        onUploadProgress(Math.round((event.loaded / event.total) * 100));
+      }
+    };
+
+    xhr.onerror = () => {
+      signal?.removeEventListener("abort", onAbort);
+      reject(
+        new Error(
+          "Could not reach the processing service. Verify the processor backend is running and try again.",
+        ),
+      );
+    };
+
+    xhr.onabort = () => {
+      signal?.removeEventListener("abort", onAbort);
+      reject(new Error("Upload cancelled."));
+    };
+
+    xhr.onload = () => {
+      signal?.removeEventListener("abort", onAbort);
+      let body: Record<string, unknown> = {};
+      try {
+        body = JSON.parse(xhr.responseText || "{}");
+      } catch {
+        // Fallback below
+      }
+      if (xhr.status >= 200 && xhr.status < 300) {
+        resolve(body as unknown as JobPublicRecord);
+      } else {
+        reject(
+          new Error(
+            typeof body.error === "string"
+              ? body.error
+              : `Upload failed with status ${xhr.status}.`,
+          ),
+        );
+      }
+    };
+
+    const form = new FormData();
+    for (const file of files) {
+      form.append("audios", file, file.name);
+    }
+    form.append("options", JSON.stringify(options));
+    xhr.send(form);
+  });
+}
+
+export function submitIncreaseVolumeJob(
+  audioFile: File,
+  options: IncreaseVolumeOptions,
+  onUploadProgress: (percent: number) => void,
+  signal?: AbortSignal,
+): Promise<JobPublicRecord> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", `${PROCESSOR_URL}/v1/jobs/increase-volume`, true);
+
+    const onAbort = () => xhr.abort();
+    if (signal) {
+      if (signal.aborted) {
+        reject(new Error("Upload cancelled."));
+        return;
+      }
+      signal.addEventListener("abort", onAbort, { once: true });
+    }
+
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable && event.total > 0) {
+        onUploadProgress(Math.round((event.loaded / event.total) * 100));
+      }
+    };
+
+    xhr.onerror = () => {
+      signal?.removeEventListener("abort", onAbort);
+      reject(
+        new Error(
+          "Could not reach the processing service. Verify the processor backend is running and try again.",
+        ),
+      );
+    };
+
+    xhr.onabort = () => {
+      signal?.removeEventListener("abort", onAbort);
+      reject(new Error("Upload cancelled."));
+    };
+
+    xhr.onload = () => {
+      signal?.removeEventListener("abort", onAbort);
+      let body: Record<string, unknown> = {};
+      try {
+        body = JSON.parse(xhr.responseText || "{}");
+      } catch {
+        // Fallback below
+      }
+      if (xhr.status >= 200 && xhr.status < 300) {
+        resolve(body as unknown as JobPublicRecord);
+      } else {
+        reject(
+          new Error(
+            typeof body.error === "string"
+              ? body.error
+              : `Upload failed with status ${xhr.status}.`,
+          ),
+        );
+      }
+    };
+
+    const form = new FormData();
+    form.append("audio", audioFile, audioFile.name);
+    form.append("options", JSON.stringify(options));
+    xhr.send(form);
+  });
+}
+
+export function submitCutAudioJob(
+  audioFile: File,
+  options: CutAudioOptions,
+  onUploadProgress: (percent: number) => void,
+  signal?: AbortSignal,
+): Promise<JobPublicRecord> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", `${PROCESSOR_URL}/v1/jobs/cut-audio`, true);
+
+    const onAbort = () => xhr.abort();
+    if (signal) {
+      if (signal.aborted) {
+        reject(new Error("Upload cancelled."));
+        return;
+      }
+      signal.addEventListener("abort", onAbort, { once: true });
+    }
+
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable && event.total > 0) {
+        onUploadProgress(Math.round((event.loaded / event.total) * 100));
+      }
+    };
+
+    xhr.onerror = () => {
+      signal?.removeEventListener("abort", onAbort);
+      reject(
+        new Error(
+          "Could not reach the processing service. Verify the processor backend is running and try again.",
+        ),
+      );
+    };
+
+    xhr.onabort = () => {
+      signal?.removeEventListener("abort", onAbort);
+      reject(new Error("Upload cancelled."));
+    };
+
+    xhr.onload = () => {
+      signal?.removeEventListener("abort", onAbort);
+      let body: Record<string, unknown> = {};
+      try {
+        body = JSON.parse(xhr.responseText || "{}");
+      } catch {
+        // Fallback below
+      }
+      if (xhr.status >= 200 && xhr.status < 300) {
+        resolve(body as unknown as JobPublicRecord);
+      } else {
+        reject(
+          new Error(
+            typeof body.error === "string"
+              ? body.error
+              : `Upload failed with status ${xhr.status}.`,
+          ),
+        );
+      }
+    };
+
+    const form = new FormData();
+    form.append("audio", audioFile, audioFile.name);
+    form.append("options", JSON.stringify(options));
+    xhr.send(form);
+  });
+}
+
+export function submitCompressAudioJob(
+  audioFile: File,
+  options: CompressAudioOptions,
+  onUploadProgress: (percent: number) => void,
+  signal?: AbortSignal,
+): Promise<JobPublicRecord> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", `${PROCESSOR_URL}/v1/jobs/compress-audio`, true);
+
+    const onAbort = () => xhr.abort();
+    if (signal) {
+      if (signal.aborted) {
+        reject(new Error("Upload cancelled."));
+        return;
+      }
+      signal.addEventListener("abort", onAbort, { once: true });
+    }
+
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable && event.total > 0) {
+        onUploadProgress(Math.round((event.loaded / event.total) * 100));
+      }
+    };
+
+    xhr.onerror = () => {
+      signal?.removeEventListener("abort", onAbort);
+      reject(
+        new Error(
+          "Could not reach the processing service. Verify the processor backend is running and try again.",
+        ),
+      );
+    };
+
+    xhr.onabort = () => {
+      signal?.removeEventListener("abort", onAbort);
+      reject(new Error("Upload cancelled."));
+    };
+
+    xhr.onload = () => {
+      signal?.removeEventListener("abort", onAbort);
+      let body: Record<string, unknown> = {};
+      try {
+        body = JSON.parse(xhr.responseText || "{}");
+      } catch {
+        // Fallback below
+      }
+      if (xhr.status >= 200 && xhr.status < 300) {
+        resolve(body as unknown as JobPublicRecord);
+      } else {
+        reject(
+          new Error(
+            typeof body.error === "string"
+              ? body.error
+              : `Upload failed with status ${xhr.status}.`,
+          ),
+        );
+      }
+    };
+
+    const form = new FormData();
+    form.append("audio", audioFile, audioFile.name);
+    form.append("options", JSON.stringify(options));
+    xhr.send(form);
+  });
+}
+
+export function submitChangeAudioSpeedJob(
+  audioFile: File,
+  options: ChangeAudioSpeedOptions,
+  onUploadProgress: (percent: number) => void,
+  signal?: AbortSignal,
+): Promise<JobPublicRecord> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", `${PROCESSOR_URL}/v1/jobs/change-audio-speed`, true);
+
+    const onAbort = () => xhr.abort();
+    if (signal) {
+      if (signal.aborted) {
+        reject(new Error("Upload cancelled."));
+        return;
+      }
+      signal.addEventListener("abort", onAbort, { once: true });
+    }
+
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable && event.total > 0) {
+        onUploadProgress(Math.round((event.loaded / event.total) * 100));
+      }
+    };
+
+    xhr.onerror = () => {
+      signal?.removeEventListener("abort", onAbort);
+      reject(
+        new Error(
+          "Could not reach the processing service. Verify the processor backend is running and try again.",
+        ),
+      );
+    };
+
+    xhr.onabort = () => {
+      signal?.removeEventListener("abort", onAbort);
+      reject(new Error("Upload cancelled."));
+    };
+
+    xhr.onload = () => {
+      signal?.removeEventListener("abort", onAbort);
+      let body: Record<string, unknown> = {};
+      try {
+        body = JSON.parse(xhr.responseText || "{}");
+      } catch {
+        // Fallback below
+      }
+      if (xhr.status >= 200 && xhr.status < 300) {
+        resolve(body as unknown as JobPublicRecord);
+      } else {
+        reject(
+          new Error(
+            typeof body.error === "string"
+              ? body.error
+              : `Upload failed with status ${xhr.status}.`,
+          ),
+        );
+      }
+    };
+
+    const form = new FormData();
+    form.append("audio", audioFile, audioFile.name);
     form.append("options", JSON.stringify(options));
     xhr.send(form);
   });

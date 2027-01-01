@@ -1,24 +1,37 @@
 import path from "node:path";
 import {
+  addTransition,
+  audioToVideo,
   blurImage,
   brightenImage,
+  changeAudioSpeed,
   changeBackground,
   changeGifSpeed,
+  compressAudio,
   compressImage,
   convertAudio,
   convertImage,
   convertVideo,
   createMusicVideo,
+  cutAudio,
   cutImage,
   embedCoverArt,
   extractAudioFromVideo,
   extractFromVideo,
   gifToVideo,
   imageToVideo,
+  increaseVolume,
+  mergeAudio,
   mergeImages,
+  mixAudio,
   removeBackground,
+  removeNoise,
+  removeSilence,
+  removeAudioFromVideo,
+  repairM4a,
   resizeImage,
   rotateImage,
+  runVideoEdit,
   watermarkImage,
 } from "@convertonlinething/media-engine";
 import {
@@ -27,22 +40,35 @@ import {
   sanitizeFilename,
   VIDEO_FORMAT_STRATEGIES,
   type AddImageToMp3Options,
+  type AddTransitionOptions,
+  type AudioToVideoOptions,
   type BlurImageOptions,
   type BrightenImageOptions,
+  type ChangeAudioSpeedOptions,
   type ChangeBackgroundOptions,
   type ChangeGifSpeedOptions,
+  type CompressAudioOptions,
   type CompressImageOptions,
   type ConvertAudioOptions,
   type ConvertImageOptions,
   type ConvertVideoOptions,
   type CropImageOptions,
+  type CutAudioOptions,
   type ExtractFromVideoOptions,
   type GifToVideoOptions,
   type ImageToVideoOptions,
+  type IncreaseVolumeOptions,
+  type MergeAudioOptions,
   type MergeImagesOptions,
+  type MixAudioOptions,
   type RemoveBackgroundOptions,
+  type RemoveNoiseOptions,
+  type RemoveSilenceOptions,
+  type RemoveAudioFromVideoOptions,
+  type RepairM4aOptions,
   type ResizeImageOptions,
   type RotateImageOptions,
+  type VideoEditOptions,
   type VideoToAudioOptions,
   type WatermarkImageOptions,
 } from "@convertonlinething/shared";
@@ -63,6 +89,535 @@ export async function executeJob(
 
   try {
     jobManager.updateProgress(job.id, 10, "preparing", "Preparing media files...");
+
+    if (job.toolId === "video-edit") {
+      const vPaths = job.videoPaths && job.videoPaths.length > 0
+        ? job.videoPaths
+        : job.videoPath
+          ? [job.videoPath]
+          : [];
+      if (vPaths.length === 0) throw new Error("Missing uploaded video file(s).");
+      const options = job.options as VideoEditOptions;
+      const requestedBase = options.outputFilename
+        ? sanitizeFilename(options.outputFilename.replace(/\.[^.]+$/, ""), baseName)
+        : `${baseName}-${options.operation}`;
+
+      const result = await runVideoEdit({
+        videoPaths: vPaths,
+        audioPath: job.audioPath,
+        imagePath: job.imagePath,
+        outputDir: job.workDir,
+        outputBaseName: requestedBase,
+        options,
+        ffmpegPath: config.ffmpegPath,
+        ffprobePath: config.ffprobePath,
+        signal: job.abortController.signal,
+        onProgress: (pct, message) => {
+          const stage = pct >= 90 ? "finalizing" : "processing";
+          jobManager.updateProgress(job.id, pct, stage, message);
+        },
+      });
+
+      const sizeBytes = await storage.fileSize(result.outputPath);
+      jobManager.markCompleted(
+        job.id,
+        result.outputPath,
+        {
+          filename: `${requestedBase}.mp4`,
+          mimeType: result.mimeType,
+          format: result.format,
+          sizeBytes,
+          durationSeconds: result.durationSeconds,
+          width: result.width,
+          height: result.height,
+        },
+        result.warnings,
+      );
+      return;
+    }
+
+    if (job.toolId === "remove-silence") {
+      if (!job.audioPath) throw new Error("Missing uploaded audio file.");
+      const options = job.options as RemoveSilenceOptions;
+      const requestedBase = options.outputFilename
+        ? sanitizeFilename(options.outputFilename.replace(/\.[^.]+$/, ""), baseName)
+        : `${baseName}-trimmed-silence`;
+
+      const result = await removeSilence({
+        inputPath: job.audioPath,
+        outputDir: job.workDir,
+        outputBaseName: requestedBase,
+        options,
+        ffmpegPath: config.ffmpegPath,
+        ffprobePath: config.ffprobePath,
+        signal: job.abortController.signal,
+        onProgress: (pct, message) => {
+          const stage = pct >= 90 ? "finalizing" : "processing";
+          jobManager.updateProgress(job.id, pct, stage, message);
+        },
+      });
+
+      const sizeBytes = await storage.fileSize(result.outputPath);
+      jobManager.markCompleted(
+        job.id,
+        result.outputPath,
+        {
+          filename: `${requestedBase}${result.extension}`,
+          mimeType: result.mimeType,
+          format: result.format,
+          sizeBytes,
+          durationSeconds: result.durationSeconds,
+          sampleRate: result.sampleRate,
+          channels: result.channels,
+          codec: result.codec,
+        },
+        result.warnings,
+      );
+      return;
+    }
+
+    if (job.toolId === "remove-audio-from-video") {
+      if (!job.videoPath) throw new Error("Missing uploaded video file.");
+      const options = job.options as RemoveAudioFromVideoOptions;
+      const requestedBase = options.outputFilename
+        ? sanitizeFilename(options.outputFilename.replace(/\.[^.]+$/, ""), baseName)
+        : `${baseName}-silent`;
+
+      const result = await removeAudioFromVideo({
+        videoPath: job.videoPath,
+        outputDir: job.workDir,
+        outputBaseName: requestedBase,
+        options,
+        ffmpegPath: config.ffmpegPath,
+        ffprobePath: config.ffprobePath,
+        signal: job.abortController.signal,
+        onProgress: (pct, message) => {
+          const stage = pct >= 90 ? "finalizing" : "processing";
+          jobManager.updateProgress(job.id, pct, stage, message);
+        },
+      });
+
+      const sizeBytes = await storage.fileSize(result.outputPath);
+      jobManager.markCompleted(
+        job.id,
+        result.outputPath,
+        {
+          filename: `${requestedBase}${result.extension}`,
+          mimeType: result.mimeType,
+          format: result.format,
+          sizeBytes,
+          durationSeconds: result.durationSeconds,
+          width: result.width,
+          height: result.height,
+        },
+        result.warnings,
+      );
+      return;
+    }
+
+    if (job.toolId === "add-transition") {
+      if (!job.audioPaths || job.audioPaths.length === 0) {
+        throw new Error("Missing uploaded audio file(s).");
+      }
+      const options = job.options as AddTransitionOptions;
+      const requestedBase = options.outputFilename
+        ? sanitizeFilename(options.outputFilename.replace(/\.[^.]+$/, ""), baseName)
+        : `${baseName}-${options.mode}`;
+
+      const result = await addTransition({
+        audioPaths: job.audioPaths,
+        outputDir: job.workDir,
+        outputBaseName: requestedBase,
+        options,
+        ffmpegPath: config.ffmpegPath,
+        ffprobePath: config.ffprobePath,
+        signal: job.abortController.signal,
+        onProgress: (pct, message) => {
+          const stage = pct >= 90 ? "finalizing" : "processing";
+          jobManager.updateProgress(job.id, pct, stage, message);
+        },
+      });
+
+      const sizeBytes = await storage.fileSize(result.outputPath);
+      jobManager.markCompleted(
+        job.id,
+        result.outputPath,
+        {
+          filename: `${requestedBase}${result.extension}`,
+          mimeType: result.mimeType,
+          format: result.format,
+          sizeBytes,
+          durationSeconds: result.durationSeconds,
+          sampleRate: result.sampleRate,
+          channels: result.channels,
+          codec: result.codec,
+        },
+        result.warnings,
+      );
+      return;
+    }
+
+    if (job.toolId === "repair-m4a") {
+      if (!job.audioPath) throw new Error("Missing uploaded M4A file.");
+      const options = job.options as RepairM4aOptions;
+      const requestedBase = options.outputFilename
+        ? sanitizeFilename(options.outputFilename.replace(/\.[^.]+$/, ""), baseName)
+        : `${baseName}-repaired`;
+
+      const result = await repairM4a({
+        inputPath: job.audioPath,
+        outputDir: job.workDir,
+        outputBaseName: requestedBase,
+        options,
+        ffmpegPath: config.ffmpegPath,
+        ffprobePath: config.ffprobePath,
+        signal: job.abortController.signal,
+        onProgress: (pct, message) => {
+          const stage = pct >= 90 ? "finalizing" : "processing";
+          jobManager.updateProgress(job.id, pct, stage, message);
+        },
+      });
+
+      const sizeBytes = await storage.fileSize(result.outputPath);
+      jobManager.markCompleted(
+        job.id,
+        result.outputPath,
+        {
+          filename: `${requestedBase}.m4a`,
+          mimeType: result.mimeType,
+          format: result.format,
+          sizeBytes,
+          durationSeconds: result.durationSeconds,
+          sampleRate: result.sampleRate,
+          channels: result.channels,
+          codec: result.codec,
+        },
+        result.warnings,
+      );
+      return;
+    }
+
+    if (job.toolId === "remove-noise") {
+      if (!job.audioPath) throw new Error("Missing uploaded audio file.");
+      const options = job.options as RemoveNoiseOptions;
+      const requestedBase = options.outputFilename
+        ? sanitizeFilename(options.outputFilename.replace(/\.[^.]+$/, ""), baseName)
+        : `${baseName}-denoised`;
+
+      const result = await removeNoise({
+        inputPath: job.audioPath,
+        outputDir: job.workDir,
+        outputBaseName: requestedBase,
+        options,
+        ffmpegPath: config.ffmpegPath,
+        ffprobePath: config.ffprobePath,
+        signal: job.abortController.signal,
+        onProgress: (pct, message) => {
+          const stage = pct >= 90 ? "finalizing" : "processing";
+          jobManager.updateProgress(job.id, pct, stage, message);
+        },
+      });
+
+      const sizeBytes = await storage.fileSize(result.outputPath);
+      jobManager.markCompleted(
+        job.id,
+        result.outputPath,
+        {
+          filename: `${requestedBase}${result.extension}`,
+          mimeType: result.mimeType,
+          format: result.format,
+          sizeBytes,
+          durationSeconds: result.durationSeconds,
+          sampleRate: result.sampleRate,
+          channels: result.channels,
+          codec: result.codec,
+        },
+        result.warnings,
+      );
+      return;
+    }
+
+    if (job.toolId === "audio-to-video") {
+      if (!job.audioPath) throw new Error("Missing uploaded audio file.");
+      const options = job.options as AudioToVideoOptions;
+      const requestedBase = options.outputFilename
+        ? sanitizeFilename(options.outputFilename.replace(/\.[^.]+$/, ""), baseName)
+        : `${baseName}-${options.style}`;
+
+      const result = await audioToVideo({
+        audioPath: job.audioPath,
+        outputDir: job.workDir,
+        outputBaseName: requestedBase,
+        options,
+        ffmpegPath: config.ffmpegPath,
+        ffprobePath: config.ffprobePath,
+        signal: job.abortController.signal,
+        onProgress: (pct, message) => {
+          const stage = pct >= 90 ? "finalizing" : "processing";
+          jobManager.updateProgress(job.id, pct, stage, message);
+        },
+      });
+
+      const sizeBytes = await storage.fileSize(result.outputPath);
+      jobManager.markCompleted(
+        job.id,
+        result.outputPath,
+        {
+          filename: `${requestedBase}.mp4`,
+          mimeType: result.mimeType,
+          format: result.format,
+          sizeBytes,
+          durationSeconds: result.durationSeconds,
+          width: result.width,
+          height: result.height,
+        },
+        result.warnings,
+      );
+      return;
+    }
+
+    if (job.toolId === "mix-audio") {
+      if (!job.audioPaths || job.audioPaths.length < 2) {
+        throw new Error("Upload at least 2 audio tracks to mix.");
+      }
+      const options = job.options as MixAudioOptions;
+      const requestedBase = options.outputFilename
+        ? sanitizeFilename(options.outputFilename.replace(/\.[^.]+$/, ""), baseName)
+        : `${baseName}-mix`;
+
+      const result = await mixAudio({
+        audioPaths: job.audioPaths,
+        outputDir: job.workDir,
+        outputBaseName: requestedBase,
+        options,
+        ffmpegPath: config.ffmpegPath,
+        ffprobePath: config.ffprobePath,
+        signal: job.abortController.signal,
+        onProgress: (pct, message) => {
+          const stage = pct >= 90 ? "finalizing" : "processing";
+          jobManager.updateProgress(job.id, pct, stage, message);
+        },
+      });
+
+      const sizeBytes = await storage.fileSize(result.outputPath);
+      jobManager.markCompleted(
+        job.id,
+        result.outputPath,
+        {
+          filename: `${requestedBase}${result.extension}`,
+          mimeType: result.mimeType,
+          format: result.format,
+          sizeBytes,
+          durationSeconds: result.durationSeconds,
+          sampleRate: result.sampleRate,
+          channels: result.channels,
+          codec: result.codec,
+        },
+        result.warnings,
+      );
+      return;
+    }
+
+    if (job.toolId === "merge-audio") {
+      if (!job.audioPaths || job.audioPaths.length < 2) {
+        throw new Error("Upload at least 2 audio files to merge.");
+      }
+      const options = job.options as MergeAudioOptions;
+      const requestedBase = options.outputFilename
+        ? sanitizeFilename(options.outputFilename.replace(/\.[^.]+$/, ""), baseName)
+        : `${baseName}-merged`;
+
+      const result = await mergeAudio({
+        audioPaths: job.audioPaths,
+        outputDir: job.workDir,
+        outputBaseName: requestedBase,
+        options,
+        ffmpegPath: config.ffmpegPath,
+        ffprobePath: config.ffprobePath,
+        signal: job.abortController.signal,
+        onProgress: (pct, message) => {
+          const stage = pct >= 90 ? "finalizing" : "processing";
+          jobManager.updateProgress(job.id, pct, stage, message);
+        },
+      });
+
+      const sizeBytes = await storage.fileSize(result.outputPath);
+      jobManager.markCompleted(
+        job.id,
+        result.outputPath,
+        {
+          filename: `${requestedBase}${result.extension}`,
+          mimeType: result.mimeType,
+          format: result.format,
+          sizeBytes,
+          durationSeconds: result.durationSeconds,
+          sampleRate: result.sampleRate,
+          channels: result.channels,
+          codec: result.codec,
+        },
+        result.warnings,
+      );
+      return;
+    }
+
+    if (job.toolId === "increase-volume") {
+      if (!job.audioPath) throw new Error("Missing uploaded audio file.");
+      const options = job.options as IncreaseVolumeOptions;
+      const requestedBase = options.outputFilename
+        ? sanitizeFilename(options.outputFilename.replace(/\.[^.]+$/, ""), baseName)
+        : `${baseName}-volume`;
+
+      const result = await increaseVolume({
+        inputPath: job.audioPath,
+        outputDir: job.workDir,
+        outputBaseName: requestedBase,
+        options,
+        ffmpegPath: config.ffmpegPath,
+        ffprobePath: config.ffprobePath,
+        signal: job.abortController.signal,
+        onProgress: (pct, message) => {
+          const stage = pct >= 90 ? "finalizing" : "processing";
+          jobManager.updateProgress(job.id, pct, stage, message);
+        },
+      });
+
+      const sizeBytes = await storage.fileSize(result.outputPath);
+      jobManager.markCompleted(
+        job.id,
+        result.outputPath,
+        {
+          filename: `${requestedBase}${result.extension}`,
+          mimeType: result.mimeType,
+          format: result.format,
+          sizeBytes,
+          durationSeconds: result.durationSeconds,
+          sampleRate: result.sampleRate,
+          channels: result.channels,
+          codec: result.codec,
+        },
+        result.warnings,
+      );
+      return;
+    }
+
+    if (job.toolId === "cut-audio") {
+      if (!job.audioPath) throw new Error("Missing uploaded audio file.");
+      const options = job.options as CutAudioOptions;
+      const requestedBase = options.outputFilename
+        ? sanitizeFilename(options.outputFilename.replace(/\.[^.]+$/, ""), baseName)
+        : `${baseName}-trimmed`;
+
+      const result = await cutAudio({
+        inputPath: job.audioPath,
+        outputDir: job.workDir,
+        outputBaseName: requestedBase,
+        options,
+        ffmpegPath: config.ffmpegPath,
+        ffprobePath: config.ffprobePath,
+        signal: job.abortController.signal,
+        onProgress: (pct, message) => {
+          const stage = pct >= 90 ? "finalizing" : "processing";
+          jobManager.updateProgress(job.id, pct, stage, message);
+        },
+      });
+
+      const sizeBytes = await storage.fileSize(result.outputPath);
+      jobManager.markCompleted(
+        job.id,
+        result.outputPath,
+        {
+          filename: `${requestedBase}${result.extension}`,
+          mimeType: result.mimeType,
+          format: result.format,
+          sizeBytes,
+          durationSeconds: result.durationSeconds,
+          sampleRate: result.sampleRate,
+          channels: result.channels,
+          codec: result.codec,
+        },
+        result.warnings,
+      );
+      return;
+    }
+
+    if (job.toolId === "compress-audio") {
+      if (!job.audioPath) throw new Error("Missing uploaded audio file.");
+      const options = job.options as CompressAudioOptions;
+      const requestedBase = options.outputFilename
+        ? sanitizeFilename(options.outputFilename.replace(/\.[^.]+$/, ""), baseName)
+        : `${baseName}-compressed`;
+
+      const result = await compressAudio({
+        inputPath: job.audioPath,
+        outputDir: job.workDir,
+        outputBaseName: requestedBase,
+        options,
+        ffmpegPath: config.ffmpegPath,
+        ffprobePath: config.ffprobePath,
+        signal: job.abortController.signal,
+        onProgress: (pct, message) => {
+          const stage = pct >= 90 ? "finalizing" : "processing";
+          jobManager.updateProgress(job.id, pct, stage, message);
+        },
+      });
+
+      jobManager.markCompleted(
+        job.id,
+        result.outputPath,
+        {
+          filename: `${requestedBase}${result.extension}`,
+          mimeType: result.mimeType,
+          format: result.format,
+          sizeBytes: result.outputSizeBytes,
+          durationSeconds: result.durationSeconds,
+          sampleRate: result.sampleRate,
+          channels: result.channels,
+          codec: result.codec,
+        },
+        result.warnings,
+      );
+      return;
+    }
+
+    if (job.toolId === "change-audio-speed") {
+      if (!job.audioPath) throw new Error("Missing uploaded audio file.");
+      const options = job.options as ChangeAudioSpeedOptions;
+      const requestedBase = options.outputFilename
+        ? sanitizeFilename(options.outputFilename.replace(/\.[^.]+$/, ""), baseName)
+        : `${baseName}-${options.speed}x`;
+
+      const result = await changeAudioSpeed({
+        inputPath: job.audioPath,
+        outputDir: job.workDir,
+        outputBaseName: requestedBase,
+        options,
+        ffmpegPath: config.ffmpegPath,
+        ffprobePath: config.ffprobePath,
+        signal: job.abortController.signal,
+        onProgress: (pct, message) => {
+          const stage = pct >= 90 ? "finalizing" : "processing";
+          jobManager.updateProgress(job.id, pct, stage, message);
+        },
+      });
+
+      const sizeBytes = await storage.fileSize(result.outputPath);
+      jobManager.markCompleted(
+        job.id,
+        result.outputPath,
+        {
+          filename: `${requestedBase}${result.extension}`,
+          mimeType: result.mimeType,
+          format: result.format,
+          sizeBytes,
+          durationSeconds: result.durationSeconds,
+          sampleRate: result.sampleRate,
+          channels: result.channels,
+          codec: result.codec,
+        },
+        result.warnings,
+      );
+      return;
+    }
 
     if (job.toolId === "change-gif-speed") {
       if (!job.imagePath) throw new Error("Missing uploaded GIF file.");
@@ -844,6 +1399,11 @@ export async function executeJob(
   } finally {
     // Delete original uploaded inputs and intermediate files immediately after processing.
     if (job.audioPath) await storage.removeFile(job.audioPath);
+    if (job.audioPaths) {
+      for (const p of job.audioPaths) {
+        await storage.removeFile(p);
+      }
+    }
     if (job.imagePath) await storage.removeFile(job.imagePath);
     if (job.imagePaths) {
       for (const p of job.imagePaths) {

@@ -1,4 +1,6 @@
-export const MAX_JOB_SIZE_BYTES = 209_715_200; // 200 MiB combined limit
+export const MAX_AUDIO_JOB_SIZE_BYTES = 200 * 1024 * 1024; // 200 MiB audio limit
+export const MAX_VIDEO_JOB_SIZE_BYTES = 350 * 1024 * 1024; // 350 MiB video limit
+export const MAX_JOB_SIZE_BYTES = MAX_AUDIO_JOB_SIZE_BYTES; // Default 200 MiB limit
 export const JOB_OUTPUT_TTL_SECONDS = 3600; // 60 minutes
 
 export const ACCEPTED_AUDIO_EXTENSIONS = [".mp3"] as const;
@@ -17,7 +19,7 @@ export const ACCEPTED_VIDEO_EXTENSIONS = [
 export const AUDIO_OUTPUT_FORMATS = ["mp3", "wav", "m4a", "flac", "ogg"] as const;
 export type AudioOutputFormat = (typeof AUDIO_OUTPUT_FORMATS)[number];
 
-export const AUDIO_BITRATES = ["96k", "128k", "192k", "256k", "320k"] as const;
+export const AUDIO_BITRATES = ["96k", "128k", "160k", "192k", "224k", "256k", "320k"] as const;
 export type AudioBitrate = (typeof AUDIO_BITRATES)[number];
 
 export const AUDIO_SAMPLE_RATES = [22050, 32000, 44100, 48000] as const;

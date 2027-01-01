@@ -132,12 +132,12 @@ describe("video filter chain & image positioning", () => {
 });
 
 describe("tool catalog search & ParisarLekhan product boundary", () => {
-  it("finds active Add Image to MP3 and honest Coming soon tools", () => {
+  it("finds active Add Image to MP3 and Video to Audio tools", () => {
     const hits = searchTools("mp3");
     expect(hits.some((t) => t.id === "add-image-to-mp3" && t.status === "available")).toBe(true);
     const v2a = searchTools("video to audio");
     expect(
-      v2a.some((t) => t.route === "/tools/video-to-audio" && t.status === "under-development"),
+      v2a.some((t) => t.route === "/tools/video-to-audio" && t.status === "available"),
     ).toBe(true);
   });
 

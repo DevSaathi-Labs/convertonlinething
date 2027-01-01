@@ -48,7 +48,38 @@ export function verifyFileSignature(
   }
 
   if (kind === "any-audio") {
-    // Authoritative decoder inspection runs via FFprobe immediately after streaming.
+    const hex = header.subarray(0, 16).toString("hex").toLowerCase();
+    const ascii0_4 = header.subarray(0, 4).toString("ascii");
+    const ascii4_8 = header.subarray(4, 8).toString("ascii");
+    const ascii8_12 = header.subarray(8, 12).toString("ascii");
+    const ascii0_5 = header.subarray(0, 5).toString("ascii");
+
+    const isId3 = header[0] === 0x49 && header[1] === 0x44 && header[2] === 0x33; // "ID3"
+    const isMpegSync = header[0] === 0xff && (header[1] & 0xe0) === 0xe0; // MP3/AAC ADTS
+    const isWav = ascii0_4 === "RIFF" && ascii8_12 === "WAVE";
+    const isFlac = ascii0_4 === "fLaC";
+    const isOgg = ascii0_4 === "OggS"; // OGG Vorbis / Opus
+    const isIsoBmff = ascii4_8 === "ftyp"; // M4A / M4R / ALAC
+    const isAiff = ascii0_4 === "FORM" && (ascii8_12 === "AIFF" || ascii8_12 === "AIFC");
+    const isAmr = ascii0_5 === "#!AMR";
+    const isAsf = hex.startsWith("3026b2758e66cf11"); // WMA / ASF
+
+    if (
+      !isId3 &&
+      !isMpegSync &&
+      !isWav &&
+      !isFlac &&
+      !isOgg &&
+      !isIsoBmff &&
+      !isAiff &&
+      !isAmr &&
+      !isAsf
+    ) {
+      return {
+        valid: false,
+        error: "File signature does not match a supported audio format.",
+      };
+    }
     return { valid: true };
   }
 
@@ -154,7 +185,8 @@ export async function saveMultipartStream(
     transform(chunk: Buffer, _encoding, callback) {
       sizeBytes += chunk.length;
       if (sizeBytes > maxBytesRemaining) {
-        callback(new Error("Upload exceeds the 200 MiB combined job size limit."));
+        const limitMiB = Math.round(maxBytesRemaining / (1024 * 1024));
+        callback(new Error(`Upload exceeds the ${limitMiB} MiB job size limit.`));
         return;
       }
       if (headerBytes.length < 32) {

@@ -24,7 +24,7 @@ export default function AudioConverterPage() {
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[var(--text-primary)]">
             Audio Converter
           </h1>
-          <StatusBadge status="under-development" />
+          <StatusBadge status="available" />
         </div>
         <p className="mt-1.5 max-w-2xl text-sm sm:text-base text-[var(--text-secondary)]">
           Convert between verified audio formats with optional bitrate, sample rate and channel settings.

@@ -24,7 +24,7 @@ export default function VideoToAudioPage() {
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[var(--text-primary)]">
             Video to Audio
           </h1>
-          <StatusBadge status="under-development" />
+          <StatusBadge status="available" />
         </div>
         <p className="mt-1.5 max-w-2xl text-sm sm:text-base text-[var(--text-secondary)]">
           Extract the audio track from supported video files into MP3, WAV, M4A/AAC, FLAC or OGG/Opus with optional trimming and audio settings.

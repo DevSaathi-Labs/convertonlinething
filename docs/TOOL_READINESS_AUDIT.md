@@ -4,7 +4,43 @@
 >
 > **Honest Evidence Gate:** Because this session's command working directory points to the old renamed path (`d:\OneDrive\Desktop\converty`), live integration/E2E verification has **not** been executed here. Therefore, none of the 21 image/video-image tools are falsely promoted to `Available` — all 21 display **`Coming soon`** publicly until live host tests pass.
 
-## 1. Readiness Table (All 21 Tools)
+## 1. Audio Suite Readiness Table (All 15 Tools)
+
+| # | Tool Name | Route | Internal Implementation | Output Validation | Public Status | Remaining Blockers |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | Add Image to MP3 | `/tools/add-image-to-mp3` | Implemented (`embed-cover-art.ts`, `create-music-video.ts`) | Verified previously | **Available** | Re-run full suite on host after Prompt 15 hardening |
+| 2 | Audio Converter | `/tools/audio-converter` | Implemented (`convert-media.ts`) | `validateAudioOutput()` wired | **Coming soon** | Pending live FFmpeg integration & E2E run |
+| 3 | Video to Audio | `/tools/video-to-audio` | Implemented (`extract-audio.ts`) | `validateAudioOutput()` wired | **Coming soon** | Pending live FFmpeg integration & E2E run |
+| 4 | Add transition | `/tools#audio-add-transition` | Not implemented | None | **Coming soon** | Implement `afade`/`acrossfade` workflow + UI |
+| 5 | Audio to video | `/tools/audio-to-video` | Implemented (`audio-to-video.ts`) | FFmpeg MP4 (`yuv420p`, `+faststart`) | **Coming soon** | Pending live FFmpeg integration & E2E run |
+| 6 | Change speed | `/tools/change-speed` | Implemented (`change-audio-speed.ts`) | `validateAudioOutput()` wired | **Coming soon** | Pending live FFmpeg integration & E2E run |
+| 7 | Compress audio | `/tools/compress-audio` | Implemented (`compress-audio.ts`) | `validateAudioOutput()` wired | **Coming soon** | Pending live FFmpeg integration & E2E run |
+| 8 | Cut audio | `/tools/cut-audio` | Implemented (`cut-audio.ts`) | `validateAudioOutput()` wired | **Coming soon** | Pending live FFmpeg integration & E2E run |
+| 9 | Increase volume | `/tools/increase-volume` | Implemented (`increase-volume.ts`) | `validateAudioOutput()` wired | **Coming soon** | Pending live FFmpeg integration & E2E run |
+| 10 | Merge audio | `/tools/merge-audio` | Implemented (`merge-audio.ts`) | `validateAudioOutput()` wired | **Coming soon** | Pending live FFmpeg integration & E2E run |
+| 11 | Mix audio | `/tools/mix-audio` | Implemented (`mix-audio.ts`) | `validateAudioOutput()` wired | **Coming soon** | Pending live FFmpeg integration & E2E run |
+| 12 | Remove audio from video | `/tools#audio-remove-audio-from-video` | Not implemented | None | **Coming soon** | Implement `-an` stream-copy workflow + UI |
+| 13 | Remove noise | `/tools/remove-noise` | Implemented (`remove-noise.ts`) | `validateAudioOutput()` wired | **Coming soon** | Pending live FFmpeg integration & E2E run |
+| 14 | Remove silence | `/tools#audio-remove-silence` | Not implemented | None | **Coming soon** | Implement `silenceremove` workflow + UI |
+| 15 | Repair M4A | `/tools/repair-m4a` | Implemented (`repair-m4a.ts`) | `validateAudioOutput()` wired | **Coming soon** | Pending live FFmpeg integration & E2E run |
+
+## 1B. Individual Audio Format Converters (All 11 — Prompt 12)
+
+| # | Converter | Route | Internal Status | Public Status | Unit Test |
+| --- | --- | --- | --- | --- | --- |
+| 1 | MP3 Converter | `/tools/mp3-converter` | `under-development` | **Coming soon** | `mp3-converter.test.ts` |
+| 2 | WAV Converter | `/tools/wav-converter` | `under-development` | **Coming soon** | `wav-converter.test.ts` |
+| 3 | FLAC Converter | `/tools/flac-converter` | `under-development` | **Coming soon** | `flac-converter.test.ts` |
+| 4 | AIFF Converter | `/tools/aiff-converter` | `under-development` | **Coming soon** | `aiff-converter.test.ts` |
+| 5 | ALAC Converter | `/tools/alac-converter` | `under-development` | **Coming soon** | `alac-converter.test.ts` |
+| 6 | M4A Converter | `/tools/m4a-converter` | `under-development` | **Coming soon** | `m4a-converter.test.ts` |
+| 7 | M4R Converter | `/tools/m4r-converter` | `under-development` | **Coming soon** | `m4r-converter.test.ts` |
+| 8 | OGG Converter | `/tools/ogg-converter` | `under-development` | **Coming soon** | `ogg-converter.test.ts` |
+| 9 | OPUS Converter | `/tools/opus-converter` | `under-development` | **Coming soon** | `opus-converter.test.ts` |
+| 10 | AMR Converter | `/tools/amr-converter` | `under-development` | **Coming soon** | `amr-converter.test.ts` |
+| 11 | WMA Converter | `/tools/wma-converter` | `under-development` | **Coming soon** | `wma-converter.test.ts` |
+
+## 2. Image & Video-Image Readiness Table (All 20 Tools — RAW/DNG Removed)
 
 | # | Tool Name | Internal Implementation | Processing Verified | Output Verified | Download Verified | Mobile Verified | Test Results | Final Public Status | Remaining Defects / Blockers |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |

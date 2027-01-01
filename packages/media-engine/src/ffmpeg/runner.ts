@@ -54,6 +54,13 @@ export function parseFfmpegProgressLine(
   return null;
 }
 
+export function redactTempPaths(message: string): string {
+  return message
+    .replace(/[a-zA-Z]:\\[^\s'"]*convertonlinething[^\s'"]*/gi, "[temp-path]")
+    .replace(/\/[^\s'"]*convertonlinething\/jobs\/[^\s'"]*/gi, "[temp-path]")
+    .replace(/\/tmp\/[^\s'"]+/gi, "[temp-path]");
+}
+
 export function runBinary(
   binaryPath: string,
   args: string[],
@@ -137,7 +144,7 @@ export function runBinary(
       if (code === 0) {
         finish();
       } else {
-        const tail = stderr.trim().split(/\r?\n/).slice(-5).join(" ");
+        const tail = redactTempPaths(stderr.trim().split(/\r?\n/).slice(-5).join(" "));
         finish(new Error(`${binaryPath} exited with code ${code}${tail ? `: ${tail}` : ""}`));
       }
     });
@@ -211,6 +218,24 @@ export async function getAvailableEncoders(
       if (match) encoders.add(match[1]);
     }
     return encoders;
+  } catch {
+    return new Set<string>();
+  }
+}
+
+export async function getAvailableFilters(
+  ffmpegPath: string = process.env.FFMPEG_PATH ?? "ffmpeg",
+): Promise<Set<string>> {
+  try {
+    const result = await runBinary(ffmpegPath, ["-hide_banner", "-filters"], {
+      timeoutMs: 10_000,
+    });
+    const filters = new Set<string>();
+    for (const line of result.stdout.split(/\r?\n/)) {
+      const match = line.match(/^\s*[TSC.]{3}\s+([a-zA-Z0-9_-]+)\s/);
+      if (match) filters.add(match[1]);
+    }
+    return filters;
   } catch {
     return new Set<string>();
   }

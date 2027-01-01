@@ -1,7 +1,7 @@
 # convertonlinething
 
-**Make media move.**  
-Convert, customize and get your media ready to share. A fifth independent product by **DevSaathi Labs**.
+**Your media. Transformed.**  
+Convert, customize and get your audio, video, and standalone images ready to share. A fifth independent product by **DevSaathi Labs**.
 
 ## Architecture
 

@@ -8,7 +8,6 @@ import {
   Music,
   RefreshCw,
   RotateCcw,
-  ShieldAlert,
   Trash2,
   UploadCloud,
   X,
@@ -20,7 +19,8 @@ import {
   AUDIO_TARGET_FORMATS,
   formatBytes,
   formatDuration,
-  MAX_JOB_SIZE_BYTES,
+  MAX_AUDIO_JOB_SIZE_BYTES,
+  MAX_VIDEO_JOB_SIZE_BYTES,
   VIDEO_FORMAT_STRATEGIES,
   VIDEO_QUALITY_PRESETS,
   VIDEO_RESOLUTION_PRESETS,
@@ -115,8 +115,9 @@ export function MediaConverterWorkbench({ kind }: MediaConverterWorkbenchProps) 
       setFileError("The selected file appears to be empty.");
       return;
     }
-    if (selected.size > MAX_JOB_SIZE_BYTES) {
-      setFileError(`File exceeds the ${formatBytes(MAX_JOB_SIZE_BYTES)} limit.`);
+    const maxBytes = kind === "video" ? MAX_VIDEO_JOB_SIZE_BYTES : MAX_AUDIO_JOB_SIZE_BYTES;
+    if (selected.size > maxBytes) {
+      setFileError(`File exceeds the ${formatBytes(maxBytes)} limit.`);
       return;
     }
     setFileError(null);
@@ -358,7 +359,7 @@ export function MediaConverterWorkbench({ kind }: MediaConverterWorkbenchProps) 
           <a
             href={downloadUrl}
             download={out.filename}
-            className="inline-flex h-12 items-center gap-2 rounded-xl bg-[var(--brand-primary)] px-5 text-sm font-semibold text-white hover:bg-[var(--brand-hover)] transition-colors"
+            className="inline-flex h-12 items-center gap-2 rounded-full border border-[#FA500F]/35 bg-[#FA500F]/15 px-7 text-sm font-semibold text-[#D93F04] dark:text-[#FF8552] transition-all duration-200 hover:bg-[#FA500F]/20 hover:border-[#FA500F]/55 hover:-translate-y-[1px] active:scale-[0.97]"
           >
             <Download className="h-4 w-4" aria-hidden="true" />
             Download {out.format.toUpperCase()}
@@ -374,7 +375,7 @@ export function MediaConverterWorkbench({ kind }: MediaConverterWorkbenchProps) 
 
   return (
     <div className="space-y-6">
-      <div className="rounded-card border border-[var(--border-color)] bg-[var(--bg-surface)] p-5 space-y-4 shadow-card">
+      <div className="rounded-2xl border border-[var(--border-color)] bg-[var(--bg-surface)]/85 p-5 space-y-4 backdrop-blur-md">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
             <span className="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-[var(--bg-subtle)] text-[var(--brand-primary)]">
@@ -384,7 +385,9 @@ export function MediaConverterWorkbench({ kind }: MediaConverterWorkbenchProps) 
               <h2 className="text-sm font-semibold text-[var(--text-primary)]">
                 Source {kind} file
               </h2>
-              <p className="text-xs text-[var(--text-secondary)]">Max 200 MiB</p>
+              <p className="text-xs text-[var(--text-secondary)]">
+                Max {kind === "video" ? "350 MiB" : "200 MiB"}
+              </p>
             </div>
           </div>
 
@@ -460,7 +463,7 @@ export function MediaConverterWorkbench({ kind }: MediaConverterWorkbenchProps) 
         )}
       </div>
 
-      <div className="rounded-card border border-[var(--border-color)] bg-[var(--bg-surface)] p-5 space-y-4 shadow-card">
+      <div className="rounded-2xl border border-[var(--border-color)] bg-[var(--bg-surface)]/85 p-5 space-y-4 backdrop-blur-md">
         <h2 className="text-sm font-semibold text-[var(--text-primary)]">Output format</h2>
         <div className="grid gap-2.5 grid-cols-2 sm:grid-cols-4">
           {(kind === "audio" ? AUDIO_TARGET_FORMATS : VIDEO_TARGET_FORMATS)
@@ -483,10 +486,10 @@ export function MediaConverterWorkbench({ kind }: MediaConverterWorkbenchProps) 
                   type="button"
                   disabled={isWorking}
                   onClick={() => setTargetFormat(fmt)}
-                  className={`rounded-xl border p-3 text-left transition-colors ${
+                  className={`cursor-pointer rounded-2xl border p-3.5 text-left transition-all duration-200 ${
                     active
-                      ? "border-[var(--brand-primary)] bg-[var(--bg-subtle)] text-[var(--brand-primary)]"
-                      : "border-[var(--border-color)] bg-[var(--bg-page)] text-[var(--text-primary)] hover:border-[var(--brand-primary)]/50"
+                      ? "border-[#FA500F]/50 bg-[#FA500F]/15 text-[#D93F04] dark:text-[#FF8552]"
+                      : "border-[var(--border-color)] bg-[var(--bg-page)] text-[var(--text-primary)] hover:border-[#FA500F]/40"
                   }`}
                 >
                   <div className="text-xs font-semibold">{label}</div>
@@ -514,7 +517,7 @@ export function MediaConverterWorkbench({ kind }: MediaConverterWorkbenchProps) 
                     disabled={isWorking}
                     value={bitrate}
                     onChange={(e) => setBitrate(e.target.value as AudioBitrate)}
-                    className="w-full rounded-lg border border-[var(--border-color)] bg-[var(--bg-page)] px-3 py-2 text-sm text-[var(--text-primary)]"
+                    className="w-full rounded-full border border-[var(--border-color)] bg-[var(--bg-page)] px-4 py-2 text-sm text-[var(--text-primary)]"
                   >
                     {AUDIO_BITRATES.map((b) => (
                       <option key={b} value={b}>
@@ -531,7 +534,7 @@ export function MediaConverterWorkbench({ kind }: MediaConverterWorkbenchProps) 
                     disabled={isWorking}
                     value={sampleRate}
                     onChange={(e) => setSampleRate(e.target.value)}
-                    className="w-full rounded-lg border border-[var(--border-color)] bg-[var(--bg-page)] px-3 py-2 text-sm text-[var(--text-primary)]"
+                    className="w-full rounded-full border border-[var(--border-color)] bg-[var(--bg-page)] px-4 py-2 text-sm text-[var(--text-primary)]"
                   >
                     <option value="">Preserve source</option>
                     {AUDIO_SAMPLE_RATES.map((sr) => (
@@ -549,7 +552,7 @@ export function MediaConverterWorkbench({ kind }: MediaConverterWorkbenchProps) 
                     disabled={isWorking}
                     value={channels}
                     onChange={(e) => setChannels(e.target.value as "preserve" | "mono" | "stereo")}
-                    className="w-full rounded-lg border border-[var(--border-color)] bg-[var(--bg-page)] px-3 py-2 text-sm text-[var(--text-primary)]"
+                    className="w-full rounded-full border border-[var(--border-color)] bg-[var(--bg-page)] px-4 py-2 text-sm text-[var(--text-primary)]"
                   >
                     <option value="preserve">Preserve source</option>
                     <option value="mono">Mono</option>
@@ -568,7 +571,7 @@ export function MediaConverterWorkbench({ kind }: MediaConverterWorkbenchProps) 
                   disabled={isWorking}
                   value={quality}
                   onChange={(e) => setQuality(e.target.value as VideoQualityPreset)}
-                  className="w-full rounded-lg border border-[var(--border-color)] bg-[var(--bg-page)] px-3 py-2 text-sm text-[var(--text-primary)]"
+                  className="w-full rounded-full border border-[var(--border-color)] bg-[var(--bg-page)] px-4 py-2 text-sm text-[var(--text-primary)]"
                 >
                   {VIDEO_QUALITY_PRESETS.map((q) => (
                     <option key={q} value={q}>
@@ -587,7 +590,7 @@ export function MediaConverterWorkbench({ kind }: MediaConverterWorkbenchProps) 
                   disabled={isWorking}
                   value={resolution}
                   onChange={(e) => setResolution(e.target.value as VideoResolutionPreset)}
-                  className="w-full rounded-lg border border-[var(--border-color)] bg-[var(--bg-page)] px-3 py-2 text-sm text-[var(--text-primary)]"
+                  className="w-full rounded-full border border-[var(--border-color)] bg-[var(--bg-page)] px-4 py-2 text-sm text-[var(--text-primary)]"
                 >
                   {VIDEO_RESOLUTION_PRESETS.map((r) => (
                     <option key={r} value={r}>
@@ -618,13 +621,13 @@ export function MediaConverterWorkbench({ kind }: MediaConverterWorkbenchProps) 
               disabled={isWorking}
               value={outputFilename}
               onChange={(e) => setOutputFilename(e.target.value)}
-              className="w-full rounded-lg border border-[var(--border-color)] bg-[var(--bg-page)] px-3 py-2 text-sm text-[var(--text-primary)]"
+              className="w-full rounded-full border border-[var(--border-color)] bg-[var(--bg-page)] px-4 py-2 text-sm text-[var(--text-primary)]"
             />
           </label>
         </div>
       </CollapsibleSection>
 
-      <div className="rounded-card border border-[var(--border-color)] bg-[var(--bg-surface)] p-5 space-y-4 shadow-card">
+      <div className="rounded-2xl border border-[var(--border-color)] bg-[var(--bg-surface)]/85 p-5 space-y-4 backdrop-blur-md">
         {isWorking && (
           <div className="space-y-3">
             <ProgressBar percent={percent} label={message || "Converting..."} />
@@ -654,16 +657,6 @@ export function MediaConverterWorkbench({ kind }: MediaConverterWorkbenchProps) 
             Convert to {targetFormat.toUpperCase()}
           </Button>
         )}
-
-        <div className="flex items-start gap-2 text-[11px] text-[var(--text-secondary)]">
-          <ShieldAlert
-            className="h-3.5 w-3.5 shrink-0 mt-0.5 text-[var(--brand-terracotta)]"
-            aria-hidden="true"
-          />
-          <span>
-            Files are uploaded to the processing service for native FFmpeg conversion. Source uploads are deleted immediately after processing and outputs expire after 60 minutes.
-          </span>
-        </div>
       </div>
     </div>
   );

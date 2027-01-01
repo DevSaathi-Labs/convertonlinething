@@ -18,7 +18,7 @@ export function Header() {
 
         <div className="flex items-center gap-2">
           <Link
-            href="/#search-tools"
+            href="/tools"
             aria-label="Search tools"
             className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[var(--border-color)] bg-[var(--bg-page)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--brand-terracotta)]/60 transition-colors"
           >

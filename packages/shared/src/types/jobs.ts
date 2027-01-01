@@ -34,7 +34,20 @@ export type ToolId =
   | "extract-from-video"
   | "image-to-video"
   | "gif-to-video"
-  | "change-gif-speed";
+  | "change-gif-speed"
+  | "change-audio-speed"
+  | "compress-audio"
+  | "cut-audio"
+  | "increase-volume"
+  | "merge-audio"
+  | "mix-audio"
+  | "audio-to-video"
+  | "remove-noise"
+  | "repair-m4a"
+  | "add-transition"
+  | "remove-audio-from-video"
+  | "remove-silence"
+  | "video-edit";
 
 export type JobStatus = "queued" | "processing" | "completed" | "failed" | "cancelled";
 
@@ -81,7 +94,20 @@ export interface JobPublicRecord {
     | "extract-from-video"
     | "image-to-video"
     | "gif-to-video"
-    | "change-gif-speed";
+    | "change-gif-speed"
+    | "change-audio-speed"
+    | "compress-audio"
+    | "cut-audio"
+    | "increase-volume"
+    | "merge-audio"
+    | "mix-audio"
+    | "audio-to-video"
+    | "remove-noise"
+    | "repair-m4a"
+    | "add-transition"
+    | "remove-audio-from-video"
+    | "remove-silence"
+    | "video-edit";
   status: JobStatus;
   progress: JobProgressSnapshot;
   downloadToken?: string;

@@ -1,14 +1,30 @@
 export {
   runBinary,
   runFfmpeg,
+  redactTempPaths,
   parseFfmpegProgressLine,
   checkBinaryAvailable,
   getAvailableEncoders,
   getAvailableMuxers,
+  getAvailableFilters,
   type FfmpegProgressEvent,
   type CommandResult,
   type RunCommandOptions,
 } from "./ffmpeg/runner";
+
+export {
+  validateAudioOutput,
+  type ValidatedAudioOutput,
+} from "./audio/validation";
+
+export {
+  detectAudioFormatCapabilities,
+  resolveAudioFormatConversionPlan,
+  audioConversionService,
+  type AudioFormatCapabilityEntry,
+  type AudioFormatCapabilityReport,
+  type AudioConversionPlan,
+} from "./audio/conversion-service";
 
 export { probeMedia, type ProbeOutput, type ProbeStream } from "./ffprobe/probe";
 export {
@@ -163,3 +179,85 @@ export {
   changeGifSpeed,
   type ChangeGifSpeedResult,
 } from "./workflows/change-gif-speed";
+
+export {
+  buildAtempoChain,
+  buildChangeAudioSpeedArgs,
+  changeAudioSpeed,
+  type ChangeAudioSpeedResult,
+} from "./workflows/change-audio-speed";
+
+export {
+  buildCompressAudioArgs,
+  compressAudio,
+  type CompressAudioResult,
+} from "./workflows/compress-audio";
+
+export {
+  buildCutAudioArgs,
+  cutAudio,
+  type CutAudioResult,
+} from "./workflows/cut-audio";
+
+export {
+  buildIncreaseVolumeFilter,
+  buildIncreaseVolumeArgs,
+  increaseVolume,
+  type IncreaseVolumeResult,
+} from "./workflows/increase-volume";
+
+export {
+  buildMergeAudioArgs,
+  mergeAudio,
+  type MergeAudioResult,
+} from "./workflows/merge-audio";
+
+export {
+  buildMixAudioArgs,
+  mixAudio,
+  type MixAudioResult,
+} from "./workflows/mix-audio";
+
+export {
+  buildAudioToVideoArgs,
+  audioToVideo,
+  type AudioToVideoResult,
+} from "./workflows/audio-to-video";
+
+export {
+  buildRemoveNoiseArgs,
+  removeNoise,
+  type RemoveNoiseResult,
+} from "./workflows/remove-noise";
+
+export {
+  buildRemuxM4aArgs,
+  buildReencodeM4aArgs,
+  repairM4a,
+  type RepairM4aResult,
+} from "./workflows/repair-m4a";
+
+export {
+  buildAddTransitionArgs,
+  addTransition,
+  type AddTransitionResult,
+} from "./workflows/add-transition";
+
+export {
+  buildRemoveAudioFromVideoArgs,
+  removeAudioFromVideo,
+  type RemoveAudioFromVideoResult,
+} from "./workflows/remove-audio-from-video";
+
+export {
+  buildRemoveSilenceFilter,
+  buildRemoveSilenceArgs,
+  removeSilence,
+  type RemoveSilenceResult,
+} from "./workflows/remove-silence";
+
+export {
+  buildVideoEditArgs,
+  runVideoEdit,
+  type VideoEditResult,
+} from "./workflows/video-edit";
